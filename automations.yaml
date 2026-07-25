@@ -292,25 +292,6 @@
       - light.lr_strip_rgb_round
       - light.pantry_strip_rgb
   mode: single
-- id: '1781927282658'
-  alias: LR - Start override timer on manual off
-  description: When user turns off LR strips (via S100, HA UI, or voice), block motion
-    automation for 1 hour
-  triggers:
-  - trigger: state
-    entity_id: light.lr_strip_rgb_mid
-    from: 'on'
-    to: 'off'
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.to_state.context.parent_id is none }}'
-  actions:
-  - action: timer.start
-    target:
-      entity_id: timer.lr_manual_override
-    data:
-      duration: 01:00:00
-  mode: single
 - id: '1781929421495'
   alias: BR3 - Spots on when motion + dark
   description: Turn on BR3 spots when motion + dark. House override timer only blocks
