@@ -1,0 +1,34 @@
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# NEA Singapore Weather - v1 endpoints, Bukit Merah area for Chin Swee Road
+sensor:
+  - platform: rest
+    name: "Bukit Merah 2hr Forecast"
+    unique_id: bukit_merah_2hr_forecast
+    resource: "https://api.data.gov.sg/v1/environment/2-hour-weather-forecast"
+    value_template: "{{ value_json['items'][0].forecasts | selectattr('area', 'eq', 'Bukit Merah') | map(attribute='forecast') | first | default('No data') }}"
+    scan_interval: 600
+
+  - platform: rest
+    name: "Singapore Rain Status"
+    unique_id: sg_rain_status
+    resource: "https://api.data.gov.sg/v1/environment/rainfall"
+    value_template: "{{ 'Raining' if (value_json['items'][0].readings | map(attribute='value') | sum) > 0 else 'Dry' }}"
+    scan_interval: 300
+
+  - platform: rest
+    name: "Singapore PSI Central"
+    unique_id: sg_psi_central
+    resource: "https://api.data.gov.sg/v1/environment/psi"
+    value_template: "{{ value_json['items'][0].readings.psi_twenty_four_hourly.central }}"
+    scan_interval: 1800

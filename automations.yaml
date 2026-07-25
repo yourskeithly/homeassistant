@@ -1,0 +1,485 @@
+- id: '1781705595272'
+  alias: Study - Strips on when dark + motion
+  description: Turn on Study strips when motion detected, only if currently off
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.study_p2_occupancy
+    to: 'on'
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.study_p2_illuminance
+    below: 50
+  - condition: state
+    entity_id: light.study_strip_1
+    state: 'off'
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id:
+      - light.study_strip_1
+      - light.study_strip_2
+    data:
+      brightness_pct: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}50 {% elif
+        h >= 12 and h < 18 %}60 {% elif h >= 18 and h < 21 %}45 {% elif h >= 21 and
+        h < 23 %}25 {% else %}10 {% endif %}
+
+        '
+      color_temp_kelvin: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}3500
+        {% elif h >= 12 and h < 18 %}4000 {% elif h >= 18 and h < 21 %}3000 {% elif
+        h >= 21 and h < 23 %}2500 {% else %}2200 {% endif %}
+
+        '
+  mode: single
+- id: '1781705620945'
+  alias: Study - Strips off after no motion 1 min
+  description: Turn off Study strips after 1 minute of no motion
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.study_p2_occupancy
+    to: 'off'
+    for: 00:01:00
+  conditions:
+  - condition: state
+    entity_id: light.study_strip_1
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.study_strip_1
+      - light.study_strip_2
+  mode: single
+- id: '1781705644338'
+  alias: Study - Strips off when room gets bright
+  description: ''
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.study_p2_illuminance
+    above: 200
+    for: 00:00:30
+  conditions:
+  - condition: state
+    entity_id: light.study_strip_1
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.study_strip_1
+      - light.study_strip_2
+  mode: single
+- id: '1781709066696'
+  alias: CT - LED on when dark + motion
+  description: Turn on CT LED when motion detected and CT is dark
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'on'
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.ct_p2_illuminance
+    below: 50
+  - condition: state
+    entity_id: light.ct_led
+    state: 'off'
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.ct_led
+  mode: single
+- id: '1781709081594'
+  alias: CT - LED off after no motion 1 min
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'off'
+    for: 00:01:00
+  conditions:
+  - condition: state
+    entity_id: light.ct_led
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id: light.ct_led
+  mode: single
+- id: '1781711024405'
+  alias: MT - LED on when dark + motion
+  description: Turn on MT LED when motion detected and MT is dark
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'on'
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.mt_p2_illuminance
+    below: 50
+  - condition: state
+    entity_id: light.mt_led
+    state: 'off'
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.mt_led
+  mode: single
+- id: '1781711042135'
+  alias: MT - LED off after no motion 1 min
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'off'
+    for: 00:01:00
+  conditions:
+  - condition: state
+    entity_id: light.mt_led
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id: light.mt_led
+  mode: single
+- id: '1781712894495'
+  alias: LR - Strips on when dark + motion
+  description: Turn on LR strips when motion + dark. Movie Mode, Guest Mode, and house
+    override timer disable.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.lr_camera_motion
+    to: 'on'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.lr_movie_mode
+    state: 'off'
+  - condition: state
+    entity_id: input_boolean.house_guest_mode
+    state: 'off'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: timer.house_manual_override
+      state: idle
+    - condition: time
+      after: '21:00:00'
+      before: 06:00:00
+  - condition: or
+    conditions:
+    - condition: sun
+      after: sunset
+      after_offset: -00:30:00
+    - condition: sun
+      before: sunrise
+      before_offset: 00:30:00
+    - condition: state
+      entity_id: sensor.bukit_merah_2hr_forecast
+      state:
+      - Light Rain
+      - Moderate Rain
+      - Heavy Rain
+      - Light Showers
+      - Showers
+      - Heavy Showers
+      - Thundery Showers
+      - Heavy Thundery Showers
+      - Fog
+      - Mist
+    - condition: state
+      entity_id: sensor.singapore_rain_status
+      state: Raining
+  - condition: state
+    entity_id: light.lr_strip_rgb_mid
+    state: 'off'
+  actions:
+  - choose:
+    - conditions:
+      - condition: time
+        after: 06:00:00
+        before: '12:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.lr_strip_rgb_mid
+          - light.lr_strip_rgb_round
+          - light.pantry_strip_rgb
+        data:
+          brightness_pct: 50
+          rgb_color:
+          - 255
+          - 255
+          - 255
+    - conditions:
+      - condition: time
+        after: '12:00:00'
+        before: '18:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.lr_strip_rgb_mid
+          - light.lr_strip_rgb_round
+          - light.pantry_strip_rgb
+        data:
+          brightness_pct: 60
+          rgb_color:
+          - 255
+          - 255
+          - 255
+    - conditions:
+      - condition: time
+        after: '18:00:00'
+        before: '21:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.lr_strip_rgb_mid
+          - light.pantry_strip_rgb
+        data:
+          brightness_pct: 45
+          rgb_color:
+          - 255
+          - 255
+          - 255
+    - conditions:
+      - condition: time
+        after: '21:00:00'
+        before: '23:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.lr_strip_rgb_mid
+          - light.pantry_strip_rgb
+        data:
+          brightness_pct: 25
+          rgb_color:
+          - 255
+          - 255
+          - 255
+    default:
+    - action: light.turn_on
+      target:
+        entity_id:
+        - light.lr_strip_rgb_mid
+      data:
+        brightness_pct: 10
+        rgb_color:
+        - 255
+        - 255
+        - 255
+  mode: single
+- id: '1781712910632'
+  alias: LR - Strips off after no motion 1 min
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.lr_camera_motion
+    to: 'off'
+    for: 00:01:00
+  conditions:
+  - condition: state
+    entity_id: input_boolean.lr_movie_mode
+    state: 'off'
+  - condition: state
+    entity_id: light.lr_strip_rgb_mid
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.lr_strip_rgb_mid
+      - light.lr_strip_rgb_round
+      - light.pantry_strip_rgb
+  mode: single
+- id: '1781927282658'
+  alias: LR - Start override timer on manual off
+  description: When user turns off LR strips (via S100, HA UI, or voice), block motion
+    automation for 1 hour
+  triggers:
+  - trigger: state
+    entity_id: light.lr_strip_rgb_mid
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.to_state.context.parent_id is none }}'
+  actions:
+  - action: timer.start
+    target:
+      entity_id: timer.lr_manual_override
+    data:
+      duration: 01:00:00
+  mode: single
+- id: '1781929421495'
+  alias: BR3 - Spots on when motion + dark
+  description: Turn on BR3 spots when motion + dark. House override timer only blocks
+    during day.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.br3_camera_motion
+    to: 'on'
+  conditions:
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: timer.house_manual_override
+      state: idle
+    - condition: time
+      after: '21:00:00'
+      before: 06:00:00
+  - condition: or
+    conditions:
+    - condition: sun
+      after: sunset
+      after_offset: -00:30:00
+    - condition: sun
+      before: sunrise
+      before_offset: 00:30:00
+    - condition: state
+      entity_id: sensor.bukit_merah_2hr_forecast
+      state:
+      - Light Rain
+      - Moderate Rain
+      - Heavy Rain
+      - Light Showers
+      - Showers
+      - Heavy Showers
+      - Thundery Showers
+      - Heavy Thundery Showers
+      - Fog
+      - Mist
+    - condition: state
+      entity_id: sensor.singapore_rain_status
+      state: Raining
+  - condition: state
+    entity_id: light.br3_spot_1
+    state: 'off'
+  actions:
+  - choose:
+    - conditions:
+      - condition: time
+        after: 06:00:00
+        before: '12:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.br3_spot_1
+          - light.br3_spot_2
+        data:
+          brightness_pct: 60
+          color_temp_kelvin: 3500
+    - conditions:
+      - condition: time
+        after: '12:00:00'
+        before: '18:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.br3_spot_1
+          - light.br3_spot_2
+        data:
+          brightness_pct: 70
+          color_temp_kelvin: 4000
+    - conditions:
+      - condition: time
+        after: '18:00:00'
+        before: '21:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.br3_spot_1
+          - light.br3_spot_2
+        data:
+          brightness_pct: 50
+          color_temp_kelvin: 3000
+    - conditions:
+      - condition: time
+        after: '21:00:00'
+        before: '23:00:00'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.br3_spot_1
+          - light.br3_spot_2
+        data:
+          brightness_pct: 30
+          color_temp_kelvin: 2500
+    default:
+    - action: light.turn_on
+      target:
+        entity_id:
+        - light.br3_spot_1
+        - light.br3_spot_2
+      data:
+        brightness_pct: 15
+        color_temp_kelvin: 2200
+  mode: single
+- id: '1781929450900'
+  alias: BR3 - Spots off after no motion 5 min
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.br3_camera_motion
+    to: 'off'
+    for: 00:05:00
+  conditions:
+  - condition: state
+    entity_id: light.br3_spot_1
+    state: 'on'
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.br3_spot_1
+      - light.br3_spot_2
+  mode: single
+- id: '1781929932408'
+  alias: House - Start override timer on manual off (LR, day only)
+  description: When LR strips manually turned off during DAY hours (06:00-21:00),
+    start house override timer. Night manual off doesn't start timer — motion stays
+    responsive.
+  triggers:
+  - trigger: state
+    entity_id: light.lr_strip_rgb_mid
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.to_state.context.parent_id is none }}'
+  - condition: time
+    after: 06:00:00
+    before: '21:00:00'
+  actions:
+  - action: timer.start
+    target:
+      entity_id: timer.house_manual_override
+    data:
+      duration: 01:00:00
+  mode: single
+- id: '1781964706164'
+  alias: House - Start override timer on manual off (BR3, day only)
+  description: When BR3 spots manually turned off during DAY hours, start house override
+    timer. Night manual off doesn't start timer.
+  triggers:
+  - trigger: state
+    entity_id: light.br3_spot_1
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.to_state.context.parent_id is none }}'
+  - condition: time
+    after: 06:00:00
+    before: '21:00:00'
+  actions:
+  - action: timer.start
+    target:
+      entity_id: timer.house_manual_override
+    data:
+      duration: 01:00:00
+  mode: single

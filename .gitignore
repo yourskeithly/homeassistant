@@ -1,0 +1,78 @@
+# ---------------------------------------------------------------------------
+# Home Assistant configuration .gitignore
+# ---------------------------------------------------------------------------
+
+# --- Secrets & credentials -------------------------------------------------
+secrets.yaml
+secrets.*.yaml
+!secrets.yaml.example
+.storage/
+.cloud/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*token*.json
+credentials.json
+google_calendars.yaml
+known_devices.yaml
+ip_bans.yaml
+.google.token
+.opensky.token
+.uber.token
+
+# --- Databases (large, regenerated at runtime) -----------------------------
+home-assistant_v2.db
+home-assistant_v2.db-shm
+home-assistant_v2.db-wal
+home-assistant_v2.db-journal
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# --- Logs ------------------------------------------------------------------
+*.log
+*.log.*
+home-assistant.log
+home-assistant.log.1
+home-assistant.log.fault
+OZW_Log.txt
+zwcfg_*.xml
+zwscene.xml
+
+# --- Runtime state & caches ------------------------------------------------
+.cache/
+tts/
+deps/
+.ha_run.lock
+.HA_VERSION
+.shopping_list.json
+.uuid
+.pending_creds
+image/
+backups/
+*.tar
+*.tar.gz
+*.zip
+
+# --- Python ----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- Editor / OS -----------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Tooling ---------------------------------------------------------------
+.claude/settings.local.json

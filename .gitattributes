@@ -1,0 +1,4 @@
+# The working tree is the live Home Assistant config on a Linux host, reached
+# over SMB from Windows. Disable all end-of-line conversion so files are stored
+# and restored byte-for-byte with their original LF endings.
+* -text
