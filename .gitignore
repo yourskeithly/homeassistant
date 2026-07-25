@@ -6,6 +6,14 @@
 secrets.yaml
 secrets.*.yaml
 !secrets.yaml.example
+# Local environment / API tokens. .env.example is a committed template and is
+# deliberately re-included below; it must never contain a real token.
+.env
+.env.*
+!.env.example
+*.token
+token.txt
+ha_token.txt
 .storage/
 .cloud/
 *.pem
