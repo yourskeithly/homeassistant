@@ -42,6 +42,9 @@
   - condition: state
     entity_id: light.study_strip_1
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.study_p2_occupancy
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
@@ -61,6 +64,9 @@
   - condition: state
     entity_id: light.study_strip_1
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.study_p2_occupancy
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
@@ -99,6 +105,9 @@
   - condition: state
     entity_id: light.ct_led
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
@@ -135,6 +144,9 @@
   - condition: state
     entity_id: light.mt_led
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
@@ -284,6 +296,9 @@
   - condition: state
     entity_id: light.lr_strip_rgb_mid
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.lr_camera_motion
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
@@ -412,6 +427,9 @@
   - condition: state
     entity_id: light.br3_spot_1
     state: 'on'
+  - condition: state
+    entity_id: binary_sensor.br3_camera_motion
+    state: 'off'
   actions:
   - action: light.turn_off
     target:
