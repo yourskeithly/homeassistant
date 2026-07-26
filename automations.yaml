@@ -26,7 +26,7 @@
         '
       color_temp_kelvin: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}3500
         {% elif h >= 12 and h < 18 %}4000 {% elif h >= 18 and h < 21 %}3000 {% elif
-        h >= 21 and h < 23 %}2500 {% else %}2200 {% endif %}
+        h >= 21 and h < 23 %}2702 {% else %}2702 {% endif %}
 
         '
   mode: single
@@ -404,7 +404,7 @@
           - light.br3_spot_2
         data:
           brightness_pct: 30
-          color_temp_kelvin: 2500
+          color_temp_kelvin: 2702
     default:
     - action: light.turn_on
       target:
@@ -413,7 +413,7 @@
         - light.br3_spot_2
       data:
         brightness_pct: 15
-        color_temp_kelvin: 2200
+        color_temp_kelvin: 2702
   mode: single
 - id: '1781929450900'
   alias: BR3 - Spots off after no motion 5 min
