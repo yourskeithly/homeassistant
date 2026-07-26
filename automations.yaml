@@ -202,6 +202,9 @@
   - condition: state
     entity_id: light.lr_strip_rgb_mid
     state: 'off'
+  - condition: template
+    value_template: '{{ (now() - states.light.lr_strip_rgb_mid.last_changed).total_seconds()
+      > 5 }}'
   actions:
   - choose:
     - conditions:
@@ -351,6 +354,9 @@
   - condition: state
     entity_id: light.br3_spot_1
     state: 'off'
+  - condition: template
+    value_template: '{{ (now() - states.light.br3_spot_1.last_changed).total_seconds()
+      > 5 }}'
   actions:
   - choose:
     - conditions:
