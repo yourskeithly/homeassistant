@@ -1,0 +1,23 @@
+restore_power:
+  alias: Restore Power
+  icon: mdi:transmission-tower
+  description: Switch on every wall gang that feeds a smart device. Those gangs cut
+    power rather than signalling, so anything behind an off gang reports `unavailable`
+    and its automations fail silently. Running this brings them all back. Only gangs
+    confirmed to feed a smart load are listed -- dumb loads are deliberately excluded
+    so this never switches on an actual light.
+  mode: single
+  sequence:
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.br2_spot_power
+      - light.br2_fan_power
+      - light.mt_down_main_power
+      - light.mt_down_shower_power
+      - light.mbr_down_2_power
+      - light.mbr_down_3_power
+      - light.study_fan_power
+      - light.study_skylight_power
+      - light.study_desk_strip_power
