@@ -120,16 +120,23 @@
     to: 'off'
     for: 00:02:00
   conditions:
-  - condition: state
-    entity_id: light.ct_led
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.ct_led
+      state: 'on'
+    - condition: state
+      entity_id: light.ct_down_1
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.ct_p2_occupancy
     state: 'off'
     for: 00:02:00
   - condition: template
-    value_template: '{{ (now() - states.light.ct_led.last_changed).total_seconds()
-      < 360 }}'
+    value_template: >-
+      {% set ons = [states.light.ct_led, states.light.ct_down_1]
+         | selectattr('state','eq','on') | map(attribute='last_changed') | list %}
+      {{ ons | length > 0 and (now() - (ons | max)).total_seconds() < 360 }}
   actions:
   - action: light.turn_off
     target:
@@ -148,9 +155,14 @@
     to: 'off'
     for: 00:10:00
   conditions:
-  - condition: state
-    entity_id: light.ct_led
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.ct_led
+      state: 'on'
+    - condition: state
+      entity_id: light.ct_down_1
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.ct_p2_occupancy
     state: 'off'
@@ -211,16 +223,26 @@
     to: 'off'
     for: 00:02:00
   conditions:
-  - condition: state
-    entity_id: light.mt_led
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.mt_led
+      state: 'on'
+    - condition: state
+      entity_id: light.mt_down_2
+      state: 'on'
+    - condition: state
+      entity_id: light.mt_down_3
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.mt_p2_occupancy
     state: 'off'
     for: 00:02:00
   - condition: template
-    value_template: '{{ (now() - states.light.mt_led.last_changed).total_seconds()
-      < 360 }}'
+    value_template: >-
+      {% set ons = [states.light.mt_led, states.light.mt_down_2, states.light.mt_down_3]
+         | selectattr('state','eq','on') | map(attribute='last_changed') | list %}
+      {{ ons | length > 0 and (now() - (ons | max)).total_seconds() < 360 }}
   actions:
   - action: light.turn_off
     target:
@@ -240,9 +262,17 @@
     to: 'off'
     for: 00:10:00
   conditions:
-  - condition: state
-    entity_id: light.mt_led
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.mt_led
+      state: 'on'
+    - condition: state
+      entity_id: light.mt_down_2
+      state: 'on'
+    - condition: state
+      entity_id: light.mt_down_3
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.mt_p2_occupancy
     state: 'off'
