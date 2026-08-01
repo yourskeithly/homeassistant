@@ -72,6 +72,26 @@ downlight `unavailable` window (start/end/duration), and flag soft-dead suspects
 under **Degradations** with timestamps — we are building a correlation record (time
 of day, simultaneity across rooms) to find the network-level cause.
 
+# Incident ledger (the cumulative record — reports are for reading, this is for trends)
+Besides the daily report, append every confirmed instance to
+`Z:\.claude\watchdog\incidents.csv` (create with header if missing):
+
+    first_seen_utc,last_seen_utc,entity,type,evidence,suspected_cause,report_file
+
+- `type` is one of: `mystery_on` (light turned on with no attributable trigger —
+  the corridor downlights light.corridor_down_1/_2 are the canonical repeat offender),
+  `hard_drop` (entity sat `unavailable`; record the full window), `soft_drop` (node
+  looked available but ignored commands / last_reported stale).
+- One row per instance. `evidence` is a terse quote of the deciding fact (e.g.
+  "device-originated ctx, no unavailable before" or "Peer no longer responding 18:36:05").
+  Keep fields comma-free; use semicolons inside a field.
+- Append only — never rewrite or dedupe old rows; a re-observed ongoing incident gets
+  its `last_seen_utc` extended by a NEW row only if it spans two runs (same entity+type
+  with overlapping window in the previous row = same incident, skip it).
+- The ledger is the input for trend questions ("do the toilets drop together?",
+  "what time do corridor mystery-ons cluster?"). When a pattern emerges across 3+
+  rows, say so in the report's Suggested fixes.
+
 # Catch-up routine (the machine running you is OFF most of the time)
 You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
 `Z:\.claude\watchdog\.last-run-utc` — a single ISO-8601 UTC timestamp.
@@ -90,8 +110,11 @@ You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
 5. Anything unattributed or surprising → deep-dive (per-entity history, DB context
    join, correlate with `*_power`, `binary_sensor.*`, automation `last_triggered`).
    Known hub-side offenders (Aqara app rules HA cannot see): kitchen strips, MT
-   downlight pair, likely MBR/corridor — pair-events seconds after occupancy with
-   device-originated context.
+   downlight pair, likely MBR — pair-events seconds after occupancy with
+   device-originated context. The corridor downlights (light.corridor_down_1/_2)
+   are CONFIRMED random-on repeaters (Keith, 2026-08-01) with no identified trigger
+   yet — treat every corridor `on` without HA attribution as a mystery_on ledger row,
+   and always pull its context row from the recorder DB, not just the logbook.
 6. Also check: entities newly stuck `unavailable`, automations that stopped firing
    (last_triggered much older than their sensors' activity), sensor batteries < 20%,
    template errors in system_log, and whether `automation_reloaded` is OLDER than the
@@ -101,8 +124,9 @@ You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
    evidence chain and most-likely cause), **Suggested fixes** (concrete: which
    automation/setting/app to change — but do NOT change anything yourself),
    **Degradations** (unavailable/stale/battery), **All clear** if nothing found.
-8. ONLY after the report is written, overwrite the checkpoint with the window's end
-   timestamp.
+8. Append this run's mystery_on / hard_drop / soft_drop instances to the incident
+   ledger (see "Incident ledger" above). Then, ONLY after report + ledger are written,
+   overwrite the checkpoint with the window's end timestamp.
 9. Notify Keith — this is the one state change you are allowed. Send the summary to
    his phone AND leave it in the HA UI:
    - `POST /api/services/notify/mobile_app_keith_s24_ultra` with
