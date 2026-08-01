@@ -450,6 +450,99 @@
     data:
       skip_condition: false
   mode: single
+- id: '1785960000002'
+  alias: Kitchen - Downlights warm white on presence (evening)
+  description: 19:00-21:30 only. The kitchen strips are driven hub-side by the Aqara
+    FP2, so strip-on is a presence proxy (the kitchen G3 exposes no motion sensor to
+    HA -- Matter-only pairing). The downlights are dumb dual-CCT fixtures behind wall
+    gangs; a quick on-off-on power cycle flips them to warm white. Cycle timings are
+    the tunables. Only fires when both downlights are off so it never blinks a light
+    someone is already using. No optical loop risk -- the FP2 is radar, blind to light
+    changes.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.kitchen_strip_1
+    - light.kitchen_strip_2
+    to: 'on'
+  conditions:
+  - condition: time
+    after: '19:00:00'
+    before: '21:30:00'
+  - condition: state
+    entity_id: input_boolean.house_guest_mode
+    state: 'off'
+  - condition: state
+    entity_id: light.kitchen_front_downlight
+    state: 'off'
+  - condition: state
+    entity_id: light.kitchen_back_downlight
+    state: 'off'
+  actions:
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+  - delay: 00:00:03
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+  - delay:
+      milliseconds: 1500
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+  mode: single
+- id: '1785960000003'
+  alias: Kitchen - Downlights off when kitchen empty
+  description: Runs all day. Both kitchen strips off for 3 min means the hub-side FP2
+    sees nobody, so switch off the dumb downlights regardless of how they were turned
+    on. Guest mode disables.
+  triggers:
+  - trigger: state
+    entity_id: light.kitchen_strip_1
+    to: 'off'
+    for: 00:03:00
+  - trigger: state
+    entity_id: light.kitchen_strip_2
+    to: 'off'
+    for: 00:03:00
+  conditions:
+  - condition: state
+    entity_id: input_boolean.house_guest_mode
+    state: 'off'
+  - condition: state
+    entity_id: light.kitchen_strip_1
+    state: 'off'
+    for: 00:03:00
+  - condition: state
+    entity_id: light.kitchen_strip_2
+    state: 'off'
+    for: 00:03:00
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.kitchen_front_downlight
+      state: 'on'
+    - condition: state
+      entity_id: light.kitchen_back_downlight
+      state: 'on'
+  actions:
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+  mode: single
 - id: '1781712910632'
   alias: LR - Strips off after no motion 1 min
   description: Turn off LR strips once BOTH the P2 and the camera agree the room has
