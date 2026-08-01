@@ -154,11 +154,13 @@
   mode: single
 - id: '1781712894495'
   alias: LR - Strips on when dark + motion
-  description: Turn on LR strips when motion + dark. Movie Mode, Guest Mode, and house
-    override timer disable.
+  description: Turn on LR strips when the P2 sees motion and the room is measurably
+    dark. Movie Mode, Guest Mode, and house override timer disable. The camera is
+    deliberately not a trigger here -- it can only hold the strips on, never switch
+    them on, which is what makes the optical feedback loop impossible.
   triggers:
   - trigger: state
-    entity_id: binary_sensor.lr_camera_motion
+    entity_id: binary_sensor.lr_p2_occupancy
     to: 'on'
   conditions:
   - condition: state
@@ -175,36 +177,12 @@
     - condition: time
       after: '21:00:00'
       before: 06:00:00
-  - condition: or
-    conditions:
-    - condition: sun
-      after: sunset
-      after_offset: -00:30:00
-    - condition: sun
-      before: sunrise
-      before_offset: 00:30:00
-    - condition: state
-      entity_id: sensor.bukit_merah_2hr_forecast
-      state:
-      - Light Rain
-      - Moderate Rain
-      - Heavy Rain
-      - Light Showers
-      - Showers
-      - Heavy Showers
-      - Thundery Showers
-      - Heavy Thundery Showers
-      - Fog
-      - Mist
-    - condition: state
-      entity_id: sensor.singapore_rain_status
-      state: Raining
+  - condition: numeric_state
+    entity_id: sensor.lr_p2_illuminance
+    below: 50
   - condition: state
     entity_id: light.lr_strip_rgb_mid
     state: 'off'
-  - condition: template
-    value_template: '{{ (now() - states.light.lr_strip_rgb_mid.last_changed).total_seconds()
-      > 5 }}'
   actions:
   - choose:
     - conditions:
@@ -287,7 +265,15 @@
   mode: single
 - id: '1781712910632'
   alias: LR - Strips off after no motion 1 min
+  description: Turn off LR strips once BOTH the P2 and the camera agree the room has
+    been empty for a minute. The camera acts as a keep-alive covering the P2's PIR
+    blindness to a stationary person -- it can veto the turn-off but never cause a
+    turn-on.
   triggers:
+  - trigger: state
+    entity_id: binary_sensor.lr_p2_occupancy
+    to: 'off'
+    for: 00:01:00
   - trigger: state
     entity_id: binary_sensor.lr_camera_motion
     to: 'off'
@@ -300,8 +286,13 @@
     entity_id: light.lr_strip_rgb_mid
     state: 'on'
   - condition: state
+    entity_id: binary_sensor.lr_p2_occupancy
+    state: 'off'
+    for: 00:01:00
+  - condition: state
     entity_id: binary_sensor.lr_camera_motion
     state: 'off'
+    for: 00:01:00
   actions:
   - action: light.turn_off
     target:
@@ -356,7 +347,10 @@
     state: 'off'
   - condition: template
     value_template: '{{ (now() - states.light.br3_spot_1.last_changed).total_seconds()
-      > 5 }}'
+      > 10 }}'
+  - condition: template
+    value_template: '{{ (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds()
+      > 2 }}'
   actions:
   - choose:
     - conditions:
