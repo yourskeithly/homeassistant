@@ -311,9 +311,9 @@
 - id: '1781712894495'
   alias: LR - Strips on when dark + motion
   description: Turn on LR strips when the P2 sees motion and the room is measurably
-    dark. Movie Mode, Guest Mode, and house override timer disable. The camera is
-    deliberately not a trigger here -- it can only hold the strips on, never switch
-    them on, which is what makes the optical feedback loop impossible.
+    dark. Movie Mode, Guest Mode, and house override timer disable. Since 2026-08-01
+    (Keith's request) the camera replica automation below also fires this one via
+    automation.trigger, so all conditions and the brightness ladder live here.
   triggers:
   - trigger: state
     entity_id: binary_sensor.lr_p2_occupancy
@@ -418,6 +418,37 @@
         - 255
         - 255
         - 255
+  mode: single
+- id: '1785960000001'
+  alias: LR - Strips on from camera motion (replica)
+  description: Replica trigger path requested by Keith 2026-08-01 -- the G3 camera
+    may also switch the strips on, not just hold them. Fires the P2 on-automation
+    with skip_condition false, so the dark/mode/strips-off gating and the brightness
+    ladder stay in one place. Known risk this reintroduces the optical loop
+    seen pre-c42f55d, where the camera reads its own room's light-off as motion. A 2-minute
+    holdoff after any strip turns off guards the worst edge. If the strips start
+    cycling at night, disable ONLY this automation -- the P2 path is independent.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.lr_camera_motion
+    to: 'on'
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ ([states.light.lr_strip_rgb_mid, states.light.lr_strip_rgb_round,
+           states.light.pantry_strip_rgb]
+          | selectattr('state','eq','off')
+          | map(attribute='last_changed')
+          | map('as_timestamp')
+          | list
+          | max
+          | default(0)) < as_timestamp(now()) - 120 }}
+  actions:
+  - action: automation.trigger
+    target:
+      entity_id: automation.lr_strips_on_when_dark_motion
+    data:
+      skip_condition: false
   mode: single
 - id: '1781712910632'
   alias: LR - Strips off after no motion 1 min
