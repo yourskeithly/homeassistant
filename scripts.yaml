@@ -1,19 +1,28 @@
 restore_power:
   alias: Restore Power
   icon: mdi:transmission-tower
-  description: Switch on every wall gang that feeds a smart device. Those gangs cut
-    power rather than signalling, so anything behind an off gang reports `unavailable`
-    and its automations fail silently. Running this brings them all back. Only gangs
-    confirmed to feed a smart load are listed -- dumb loads are deliberately excluded
-    so this never switches on an actual light.
+  description: >-
+    Switch on every wall gang that feeds a smart device. Those gangs cut power
+    rather than signalling, so anything behind an off gang reports `unavailable`
+    and its automations fail silently. Running this brings them all back. Only
+    gangs confirmed to feed a smart load are listed -- dumb loads are deliberately
+    excluded so this never switches on an actual light.
+
+    BR2 is deliberately NOT included. It is the kids' bedroom, and its T1 spots
+    have power_on_behaviour set to `previous`, so restoring power switches them on
+    rather than leaving them off. Verified on 2026-08-01 -- running this with the
+    BR2 gangs off brought br2_spot_1 and br2_spot_2 back as `on` within six
+    seconds. Do not re-add until either the gangs are decoupled or
+    power_on_behaviour is changed to `off`.
+
+    Note the MT and MBR downlights have power_on_behaviour `on`, so this script
+    will switch those lights on, not merely re-power them.
   mode: single
   sequence:
   - action: light.turn_on
     continue_on_error: true
     target:
       entity_id:
-      - light.br2_spot_power
-      - light.br2_fan_power
       - light.mt_down_main_power
       - light.mt_down_shower_power
       - light.mbr_down_2_power
