@@ -15,8 +15,9 @@ restore_power:
     seconds. Do not re-add until either the gangs are decoupled or
     power_on_behaviour is changed to `off`.
 
-    Note the MT and MBR downlights have power_on_behaviour `on`, so this script
-    will switch those lights on, not merely re-power them.
+    As of 2026-08-01 every downlight driver in the house (MT, CT, MBR, corridor)
+    has power_on_behaviour `off`, so this script merely re-powers them -- none of
+    these lights switch on as a side effect any more.
   mode: single
   sequence:
   - action: light.turn_on
