@@ -75,8 +75,9 @@
       - light.study_desk_strip
   mode: single
 - id: '1781709066696'
-  alias: CT - LED on when dark + motion
-  description: Turn on CT LED when motion detected and CT is dark
+  alias: CT - Lights on when dark + motion
+  description: Turn on CT LED and downlight when motion detected and CT is dark. Downlight
+    brightness and colour temperature follow the time of day, warming into the evening.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -92,15 +93,32 @@
   - action: light.turn_on
     target:
       entity_id: light.ct_led
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id: light.ct_down_1
+    data:
+      brightness_pct: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}70 {% elif
+        h >= 12 and h < 18 %}80 {% elif h >= 18 and h < 21 %}55 {% elif h >= 21 and
+        h < 23 %}30 {% else %}12 {% endif %}
+
+        '
+      color_temp_kelvin: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}4000 {%
+        elif h >= 12 and h < 18 %}4500 {% elif h >= 18 and h < 21 %}3000 {% elif h
+        >= 21 and h < 23 %}2702 {% else %}2702 {% endif %}
+
+        '
   mode: single
 - id: '1781709081594'
-  alias: CT - LED off after no motion 1 min
-  description: ''
+  alias: CT - Lights off after short visit
+  description: Turn off 2 min after the P2 clears, but only if the visit was short.
+    A longer stay is handled by the backstop automation instead, because the P2 cannot
+    see into the shower area.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'off'
-    for: 00:01:00
+    for: 00:02:00
   conditions:
   - condition: state
     entity_id: light.ct_led
@@ -108,14 +126,47 @@
   - condition: state
     entity_id: binary_sensor.ct_p2_occupancy
     state: 'off'
+    for: 00:02:00
+  - condition: template
+    value_template: '{{ (now() - states.light.ct_led.last_changed).total_seconds()
+      < 360 }}'
   actions:
   - action: light.turn_off
     target:
-      entity_id: light.ct_led
+      entity_id:
+      - light.ct_led
+      - light.ct_down_1
+  mode: single
+- id: '1785902400001'
+  alias: CT - Lights off backstop after long visit
+  description: Catches anything the short-visit automation skipped -- i.e. someone
+    was in there long enough that they may be in the shower where the P2 cannot see
+    them. 10 min of no motion before switching off.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'off'
+    for: 00:10:00
+  conditions:
+  - condition: state
+    entity_id: light.ct_led
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    state: 'off'
+    for: 00:10:00
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.ct_led
+      - light.ct_down_1
   mode: single
 - id: '1781711024405'
-  alias: MT - LED on when dark + motion
-  description: Turn on MT LED when motion detected and MT is dark
+  alias: MT - Lights on when dark + motion
+  description: Turn on MT LED and both downlights when motion detected and MT is dark.
+    Downlight brightness and colour temperature follow the time of day, warming into
+    the evening.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -131,15 +182,34 @@
   - action: light.turn_on
     target:
       entity_id: light.mt_led
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.mt_down_2
+      - light.mt_down_3
+    data:
+      brightness_pct: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}70 {% elif
+        h >= 12 and h < 18 %}80 {% elif h >= 18 and h < 21 %}55 {% elif h >= 21 and
+        h < 23 %}30 {% else %}12 {% endif %}
+
+        '
+      color_temp_kelvin: '{% set h = now().hour %} {% if h >= 6 and h < 12 %}4000 {%
+        elif h >= 12 and h < 18 %}4500 {% elif h >= 18 and h < 21 %}3000 {% elif h
+        >= 21 and h < 23 %}2702 {% else %}2702 {% endif %}
+
+        '
   mode: single
 - id: '1781711042135'
-  alias: MT - LED off after no motion 1 min
-  description: ''
+  alias: MT - Lights off after short visit
+  description: Turn off 2 min after the P2 clears, but only if the visit was short.
+    A longer stay is handled by the backstop automation instead, because the P2 cannot
+    see into the shower area.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'off'
-    for: 00:01:00
+    for: 00:02:00
   conditions:
   - condition: state
     entity_id: light.mt_led
@@ -147,10 +217,43 @@
   - condition: state
     entity_id: binary_sensor.mt_p2_occupancy
     state: 'off'
+    for: 00:02:00
+  - condition: template
+    value_template: '{{ (now() - states.light.mt_led.last_changed).total_seconds()
+      < 360 }}'
   actions:
   - action: light.turn_off
     target:
-      entity_id: light.mt_led
+      entity_id:
+      - light.mt_led
+      - light.mt_down_2
+      - light.mt_down_3
+  mode: single
+- id: '1785902400002'
+  alias: MT - Lights off backstop after long visit
+  description: Catches anything the short-visit automation skipped -- i.e. someone
+    was in there long enough that they may be in the shower where the P2 cannot see
+    them. 10 min of no motion before switching off.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'off'
+    for: 00:10:00
+  conditions:
+  - condition: state
+    entity_id: light.mt_led
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    state: 'off'
+    for: 00:10:00
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.mt_led
+      - light.mt_down_2
+      - light.mt_down_3
   mode: single
 - id: '1781712894495'
   alias: LR - Strips on when dark + motion
