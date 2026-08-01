@@ -124,17 +124,17 @@
         '
   mode: single
 - id: '1785902400001'
-  alias: CT - Lights off after no motion 25 min
-  description: Sole off-rule for the CT, replacing the 2-min short-visit rule and
-    10-min backstop pair on 2026-08-01 -- same data-driven fix as the MT. Eight days
-    of history showed 61 wrongful turn-offs across 60 visits, with the P2 blind up
-    to 19.7 min during real visits (seated or in the shower). Do not shorten without
-    a second presence signal (humidity sensor or mmWave).
+  alias: CT - Lights off after no motion 4 min
+  description: Sole off-rule for the CT. Keith chose 4 min on 2026-08-01 knowing the
+    trade-off -- the ceiling-mounted P2 still cannot see a motionless seated person,
+    and the prior 8 days show ~half of visits will go dark mid-visit at this timeout
+    (a wave relights instantly from the ceiling mount). MT uses 25 min instead; see
+    that rule before copying this value anywhere.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'off'
-    for: 00:25:00
+    for: 00:04:00
   conditions:
   - condition: or
     conditions:
@@ -150,7 +150,7 @@
   - condition: state
     entity_id: binary_sensor.ct_p2_occupancy
     state: 'off'
-    for: 00:25:00
+    for: 00:04:00
   actions:
   - action: light.turn_off
     target:
