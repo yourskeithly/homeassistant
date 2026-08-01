@@ -123,55 +123,18 @@
 
         '
   mode: single
-- id: '1781709081594'
-  alias: CT - Lights off after short visit
-  description: Turn off 2 min after the P2 clears, but only if the visit was short.
-    A longer stay is handled by the backstop automation instead, because the P2 cannot
-    see into the shower area.
-  triggers:
-  - trigger: state
-    entity_id: binary_sensor.ct_p2_occupancy
-    to: 'off'
-    for: 00:02:00
-  conditions:
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: light.ct_led
-      state: 'on'
-    - condition: state
-      entity_id: light.ct_down_1
-      state: 'on'
-    - condition: state
-      entity_id: light.ct_down_2
-      state: 'on'
-  - condition: state
-    entity_id: binary_sensor.ct_p2_occupancy
-    state: 'off'
-    for: 00:02:00
-  - condition: template
-    value_template: >-
-      {% set ons = [states.light.ct_led, states.light.ct_down_1, states.light.ct_down_2]
-         | selectattr('state','eq','on') | map(attribute='last_changed') | list %}
-      {{ ons | length > 0 and (now() - (ons | max)).total_seconds() < 360 }}
-  actions:
-  - action: light.turn_off
-    target:
-      entity_id:
-      - light.ct_led
-      - light.ct_down_1
-      - light.ct_down_2
-  mode: single
 - id: '1785902400001'
-  alias: CT - Lights off backstop after long visit
-  description: Catches anything the short-visit automation skipped -- i.e. someone
-    was in there long enough that they may be in the shower where the P2 cannot see
-    them. 10 min of no motion before switching off.
+  alias: CT - Lights off after no motion 25 min
+  description: Sole off-rule for the CT, replacing the 2-min short-visit rule and
+    10-min backstop pair on 2026-08-01 -- same data-driven fix as the MT. Eight days
+    of history showed 61 wrongful turn-offs across 60 visits, with the P2 blind up
+    to 19.7 min during real visits (seated or in the shower). Do not shorten without
+    a second presence signal (humidity sensor or mmWave).
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'off'
-    for: 00:10:00
+    for: 00:25:00
   conditions:
   - condition: or
     conditions:
@@ -187,7 +150,7 @@
   - condition: state
     entity_id: binary_sensor.ct_p2_occupancy
     state: 'off'
-    for: 00:10:00
+    for: 00:25:00
   actions:
   - action: light.turn_off
     target:
