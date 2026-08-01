@@ -66,6 +66,14 @@ so a visit during a drop-out produces a half-lit toilet, not a dark one. Two sha
   errors in system_log, and the light's `last_reported` stale for hours while its
   room siblings changed. A direct light.turn_on has been observed to revive the
   session — but you are read-only; just report it.
+- **Silent reboot** (proven 2026-08-01 on corridor_down_1): the node reboots and
+  rejoins without EVER showing `unavailable`. The tell, visible in the recorder DB:
+  every entity on the device (firmware, identify, all the number.* transition/level
+  settings, the power_on_behaviour select) rewritten in the SAME millisecond — HA
+  re-reading the node on rejoin. Before 2026-08-01 these relit the light
+  (power_on_behaviour was `on`); now that it is `off` a reboot is invisible in the
+  light's state, so hunt the attribute-burst itself and ledger it as soft_drop —
+  reboot frequency is the health metric for these flaky Thread drivers.
 Every run: sweep system_log for those two error signatures on any light.*, list each
 downlight `unavailable` window (start/end/duration), and flag soft-dead suspects
 (`last_reported` > 6h old while sibling lights in the same room changed). Put them
