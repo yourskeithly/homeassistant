@@ -632,6 +632,30 @@
     data:
       duration: 01:00:00
   mode: single
+- id: '1785952800001'
+  alias: House - Toilet downlight offline alert
+  description: The four Smart Dimmable LED Driver Matter nodes (MT down 2/3, CT down
+    1/2) drop off the network in clusters and self-recover (first confirmed 2026-08-01).
+    Ping the phone when one sits unavailable 5+ min so we build a correlation record
+    of drop-out windows. Soft failures (node up but ignoring commands) don't show as
+    unavailable -- the watchdog hunts those via system_log signatures instead.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.mt_down_2
+    - light.mt_down_3
+    - light.ct_down_1
+    - light.ct_down_2
+    to: unavailable
+    for: 00:05:00
+  actions:
+  - action: notify.mobile_app_keith_s24_ultra
+    data:
+      title: Toilet downlight offline
+      message: '{{ trigger.to_state.name }} has been unavailable for 5 min (Matter
+        drop-out, since {{ (now() - timedelta(minutes=5)).strftime(''%H:%M'') }}).
+        Siblings usually drop together; check the others.'
+  mode: parallel
 - id: '1781964706164'
   alias: House - Start override timer on manual off (BR3, day only)
   description: When BR3 spots manually turned off during DAY hours, start house override

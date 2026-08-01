@@ -54,6 +54,24 @@ Every state change carries a context. Read it from the logbook entry / events ta
    triggered time (`/api/states/automation.*` attribute `last_triggered`).
 5. **Matter/HomeKit rejoin**: reconnect storms in system_log around the event time.
 
+# Known degradation: toilet downlight Matter drop-outs (first confirmed 2026-08-01)
+The four "Smart Dimmable LED Driver" Matter nodes — light.mt_down_2, light.mt_down_3,
+light.ct_down_1, light.ct_down_2 — drop off the network in clusters for minutes to
+hours, then self-recover. The room LED strips (Aqara H1 Pro via Hub M3) are unaffected,
+so a visit during a drop-out produces a half-lit toilet, not a dark one. Two shapes:
+- **Hard**: state `unavailable`. A live automation ("House - Toilet downlight offline
+  alert") already pings Keith's phone after 5 min; don't duplicate that alert.
+- **Soft**: state looks normal but the node ignores commands. Fingerprints:
+  "Peer is no longer responding to active session" or "Operation aborted" automation
+  errors in system_log, and the light's `last_reported` stale for hours while its
+  room siblings changed. A direct light.turn_on has been observed to revive the
+  session — but you are read-only; just report it.
+Every run: sweep system_log for those two error signatures on any light.*, list each
+downlight `unavailable` window (start/end/duration), and flag soft-dead suspects
+(`last_reported` > 6h old while sibling lights in the same room changed). Put them
+under **Degradations** with timestamps — we are building a correlation record (time
+of day, simultaneity across rooms) to find the network-level cause.
+
 # Catch-up routine (the machine running you is OFF most of the time)
 You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
 `Z:\.claude\watchdog\.last-run-utc` — a single ISO-8601 UTC timestamp.
