@@ -9,11 +9,12 @@
   - condition: numeric_state
     entity_id: sensor.study_p2_illuminance
     below: 50
-  - condition: state
-    entity_id: light.study_skylight
-    state: 'off'
+  - condition: template
+    value_template: '{{ states(''light.study_skylight'') != ''on'' and states(''light.study_desk_strip'')
+      != ''on'' }}'
   actions:
   - action: light.turn_on
+    continue_on_error: true
     target:
       entity_id:
       - light.study_skylight
@@ -39,9 +40,14 @@
     to: 'off'
     for: 00:01:00
   conditions:
-  - condition: state
-    entity_id: light.study_skylight
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.study_skylight
+      state: 'on'
+    - condition: state
+      entity_id: light.study_desk_strip
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.study_p2_occupancy
     state: 'off'
@@ -61,9 +67,14 @@
     above: 200
     for: 00:00:30
   conditions:
-  - condition: state
-    entity_id: light.study_skylight
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.study_skylight
+      state: 'on'
+    - condition: state
+      entity_id: light.study_desk_strip
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.study_p2_occupancy
     state: 'off'
@@ -86,11 +97,12 @@
   - condition: numeric_state
     entity_id: sensor.ct_p2_illuminance
     below: 50
-  - condition: state
-    entity_id: light.ct_led
-    state: 'off'
+  - condition: template
+    value_template: '{{ states(''light.ct_led'') != ''on'' and states(''light.ct_down_1'')
+      != ''on'' and states(''light.ct_down_2'') != ''on'' }}'
   actions:
   - action: light.turn_on
+    continue_on_error: true
     target:
       entity_id: light.ct_led
   - action: light.turn_on
@@ -197,11 +209,12 @@
   - condition: numeric_state
     entity_id: sensor.mt_p2_illuminance
     below: 50
-  - condition: state
-    entity_id: light.mt_led
-    state: 'off'
+  - condition: template
+    value_template: '{{ states(''light.mt_led'') != ''on'' and states(''light.mt_down_2'')
+      != ''on'' and states(''light.mt_down_3'') != ''on'' }}'
   actions:
   - action: light.turn_on
+    continue_on_error: true
     target:
       entity_id: light.mt_led
   - action: light.turn_on
@@ -323,9 +336,9 @@
   - condition: numeric_state
     entity_id: sensor.lr_p2_illuminance
     below: 50
-  - condition: state
-    entity_id: light.lr_strip_rgb_mid
-    state: 'off'
+  - condition: template
+    value_template: '{{ states(''light.lr_strip_rgb_mid'') != ''on'' and states(''light.lr_strip_rgb_round'')
+      != ''on'' and states(''light.pantry_strip_rgb'') != ''on'' }}'
   actions:
   - choose:
     - conditions:
@@ -426,8 +439,19 @@
     entity_id: input_boolean.lr_movie_mode
     state: 'off'
   - condition: state
-    entity_id: light.lr_strip_rgb_mid
-    state: 'on'
+    entity_id: input_boolean.house_guest_mode
+    state: 'off'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.lr_strip_rgb_mid
+      state: 'on'
+    - condition: state
+      entity_id: light.lr_strip_rgb_round
+      state: 'on'
+    - condition: state
+      entity_id: light.pantry_strip_rgb
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.lr_p2_occupancy
     state: 'off'
@@ -485,15 +509,15 @@
     - condition: state
       entity_id: sensor.singapore_rain_status
       state: Raining
-  - condition: state
-    entity_id: light.br3_spot_1
-    state: 'off'
+  - condition: template
+    value_template: '{{ states(''light.br3_spot_1'') != ''on'' and states(''light.br3_spot_2'')
+      != ''on'' }}'
   - condition: template
     value_template: '{{ (now() - states.light.br3_spot_1.last_changed).total_seconds()
       > 10 }}'
   - condition: template
-    value_template: '{{ (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds()
-      > 2 }}'
+    value_template: '{{ trigger.from_state is not none and (trigger.to_state.last_changed
+      - trigger.from_state.last_changed).total_seconds() > 2 }}'
   actions:
   - choose:
     - conditions:
@@ -567,9 +591,14 @@
     to: 'off'
     for: 00:05:00
   conditions:
-  - condition: state
-    entity_id: light.br3_spot_1
-    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.br3_spot_1
+      state: 'on'
+    - condition: state
+      entity_id: light.br3_spot_2
+      state: 'on'
   - condition: state
     entity_id: binary_sensor.br3_camera_motion
     state: 'off'
