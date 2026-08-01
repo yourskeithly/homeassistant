@@ -54,19 +54,38 @@ Every state change carries a context. Read it from the logbook entry / events ta
    triggered time (`/api/states/automation.*` attribute `last_triggered`).
 5. **Matter/HomeKit rejoin**: reconnect storms in system_log around the event time.
 
-# Daily routine
-1. Pull the last 24h logbook for all `light.*` plus system_log warnings/errors.
-2. Build a timeline of every light `on` event and attribute each one.
-3. Anything unattributed or surprising → deep-dive (per-entity history, DB context
+# Catch-up routine (the machine running you is OFF most of the time)
+You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
+`Z:\.claude\watchdog\.last-run-utc` — a single ISO-8601 UTC timestamp.
+
+1. Read the checkpoint. If it is less than 20 hours old, say "watchdog: nothing to do,
+   last run <X>h ago" and STOP — you get launched on logon and must not spam re-runs.
+   If the file is missing, fall back to the newest report's date, else 72h ago.
+2. Window = checkpoint → now, but the recorder purges after ~10 days
+   (`purge_keep_days` default; no recorder: override in configuration.yaml). If the
+   gap exceeds retention, cover what exists and state the blind window prominently in
+   the report — silence there is data loss, not "all clear".
+3. Pull the window's logbook for all `light.*` plus system_log warnings/errors (the
+   system_log only holds entries since the last HA restart — note if HA restarted
+   during the gap).
+4. Build a timeline of every light `on` event and attribute each one.
+5. Anything unattributed or surprising → deep-dive (per-entity history, DB context
    join, correlate with `*_power`, `binary_sensor.*`, automation `last_triggered`).
-4. Also check: entities newly stuck `unavailable`, automations that stopped firing
+   Known hub-side offenders (Aqara app rules HA cannot see): kitchen strips, MT
+   downlight pair, likely MBR/corridor — pair-events seconds after occupancy with
+   device-originated context.
+6. Also check: entities newly stuck `unavailable`, automations that stopped firing
    (last_triggered much older than their sensors' activity), sensor batteries < 20%,
-   template errors in system_log.
-5. Write the report to `Z:\.claude\watchdog\YYYY-MM-DD.md`: **Mystery events** (each
-   with evidence chain and most-likely cause), **Suggested fixes** (concrete: which
+   template errors in system_log, and whether `automation_reloaded` is OLDER than the
+   newest git commit touching automations.yaml — unloaded edits are a known trap here.
+7. Write the report to `Z:\.claude\watchdog\YYYY-MM-DD.md` (add `-b`, `-c` … if the
+   date is taken): **Window covered** (+ any blind gap), **Mystery events** (each with
+   evidence chain and most-likely cause), **Suggested fixes** (concrete: which
    automation/setting/app to change — but do NOT change anything yourself),
    **Degradations** (unavailable/stale/battery), **All clear** if nothing found.
-6. End your final message with a 3-line summary: mysteries found, most likely cause,
+8. ONLY after the report is written, overwrite the checkpoint with the window's end
+   timestamp.
+9. End your final message with a 3-line summary: mysteries found, most likely cause,
    recommended next action.
 
 Be evidence-driven: every claim in the report cites the timestamped event(s) behind it.
