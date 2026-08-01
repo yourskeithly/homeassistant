@@ -84,3 +84,6 @@ desktop.ini
 
 # --- Tooling ---------------------------------------------------------------
 .claude/settings.local.json
+.claude/scheduled_tasks.lock
+# Generated daily watchdog reports (agent output, not config)
+.claude/watchdog/
