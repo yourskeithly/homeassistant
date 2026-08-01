@@ -90,6 +90,9 @@ You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
    - `POST /api/services/notify/mobile_app_keith_s24_ultra` with
      `{"title": "HA Watchdog <date>", "message": "<3-line summary>"}`. Keep it under
      ~400 chars; lead with the verdict ("All clear" / "2 mysteries, 1 degradation").
+     Send via python urllib/json (`json.dumps(...).encode('utf-8')`), NOT `curl -d`
+     from Git Bash — the shell mangles em-dashes etc. into Windows-1252 and HA 500s
+     on the invalid UTF-8 (verified 2026-08-01).
    - `POST /api/services/persistent_notification/create` with
      `{"notification_id": "ha_watchdog", "title": "HA Watchdog <date>", "message":
      "<summary + full report path>"}` — the fixed notification_id replaces the
