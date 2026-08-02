@@ -802,9 +802,10 @@
   description: Keith's request 2026-08-02 - the LR G3 is the coming-home trigger.
     Armed only while House Away is on (set by script.leaving_home), so the camera's
     constant motion chatter while people are home never fires this. The away flag
-    must have been on 3+ min, so Keith's own exit through the LR after saying
-    "leaving home" (and the optical blip when the lights cut) can't bounce the
-    welcome. Runs script.coming_home, which disarms away and fires the LR
+    must have been on 5+ min (3 originally; Keith widened it 2026-08-02), so Keith's
+    own exit through the LR after saying "leaving home" (and the optical blip when
+    the lights cut) can't bounce the welcome. Runs script.coming_home, which disarms
+    away and fires the LR
     on-automation with conditions intact (dark gate, ladder). Known residual - a
     camera false-positive in the empty flat runs the welcome and disarms away; if
     that shows up in the ledger, gate this on a second signal before trusting it.
@@ -816,7 +817,7 @@
   - condition: state
     entity_id: input_boolean.house_away
     state: 'on'
-    for: 00:03:00
+    for: 00:05:00
   actions:
   - action: script.coming_home
   - action: notify.mobile_app_keith_s24_ultra

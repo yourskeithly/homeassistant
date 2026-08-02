@@ -5,8 +5,8 @@ leaving_home:
     Keith's leaving-home command (2026-08-02). Clears movie mode and the manual
     override timer so nothing blocks the coming-home welcome, switches off every
     named room light, then arms House Away -- which is what lets the LR G3 act
-    as the coming-home trigger. Leave the flat within 3 minutes of running this:
-    the welcome automation ignores the camera for the first 3 minutes of away
+    as the coming-home trigger. Leave the flat within 5 minutes of running this:
+    the welcome automation ignores the camera for the first 5 minutes of away
     so your own exit through the LR doesn't bounce the lights back on.
 
     Deliberately NOT touched: the *_power wall gangs (cutting them makes smart
