@@ -89,17 +89,27 @@
   alias: CT - Lights on when dark + motion
   description: Turn on CT LED and downlight when motion detected and CT is dark. Downlight
     brightness and colour temperature follow the time of day, warming into the evening.
+    Since 2026-08-02 the rule also fires when only SOME of its lights are on (skips
+    only when all three already are), and "dark" is satisfied by any of its own lights
+    being on -- the LED's glow pushes the P2 lux read over 50, which used to lock the
+    rule out for a whole visit after a partial-on. Trade-off - a motion edge re-applies
+    the ladder over manual per-light tweaks made mid-visit.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'on'
   conditions:
-  - condition: numeric_state
-    entity_id: sensor.ct_p2_illuminance
-    below: 50
+  - condition: or
+    conditions:
+    - condition: numeric_state
+      entity_id: sensor.ct_p2_illuminance
+      below: 50
+    - condition: template
+      value_template: '{{ states(''light.ct_led'') == ''on'' or states(''light.ct_down_1'')
+        == ''on'' or states(''light.ct_down_2'') == ''on'' }}'
   - condition: template
-    value_template: '{{ states(''light.ct_led'') != ''on'' and states(''light.ct_down_1'')
-      != ''on'' and states(''light.ct_down_2'') != ''on'' }}'
+    value_template: '{{ not (states(''light.ct_led'') == ''on'' and states(''light.ct_down_1'')
+      == ''on'' and states(''light.ct_down_2'') == ''on'') }}'
   actions:
   - action: light.turn_on
     continue_on_error: true
@@ -163,18 +173,29 @@
   alias: MT - Lights on when dark + motion
   description: Turn on MT LED and both downlights when motion detected and MT is dark.
     Downlight brightness and colour temperature follow the time of day, warming into
-    the evening.
+    the evening. Since 2026-08-02 the rule also fires when only SOME of its lights
+    are on (skips only when all three already are), and "dark" is satisfied by any
+    of its own lights being on -- on 2026-08-02 the still-active Aqara hub-side rules
+    cut the downlights mid-visit and the old all-off gate plus the LED-inflated lux
+    read (499) blocked every recovery, so fresh motion relit nothing. Trade-off - a
+    motion edge re-applies the ladder over manual per-light tweaks made mid-visit.
+    The hub-side rules themselves still need deleting in the Aqara app.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'on'
   conditions:
-  - condition: numeric_state
-    entity_id: sensor.mt_p2_illuminance
-    below: 50
+  - condition: or
+    conditions:
+    - condition: numeric_state
+      entity_id: sensor.mt_p2_illuminance
+      below: 50
+    - condition: template
+      value_template: '{{ states(''light.mt_led'') == ''on'' or states(''light.mt_down_2'')
+        == ''on'' or states(''light.mt_down_3'') == ''on'' }}'
   - condition: template
-    value_template: '{{ states(''light.mt_led'') != ''on'' and states(''light.mt_down_2'')
-      != ''on'' and states(''light.mt_down_3'') != ''on'' }}'
+    value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_2'')
+      == ''on'' and states(''light.mt_down_3'') == ''on'') }}'
   actions:
   - action: light.turn_on
     continue_on_error: true
