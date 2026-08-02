@@ -10,7 +10,11 @@ zip_set_position:
     for the computed fraction and pause. 0 and 100 are pure end-stop calls.
     The 0.45s subtraction on the timed leg compensates the measured cloud
     latency bias between the move and pause commands. A same-zip call while
-    one is already running will fight it - don't queue two.
+    one is already running will fight it - don't queue two. The optional
+    rebase field forces which end-stop to home on - coming_home uses
+    'closed' so the blind never opens past its 60% child-safety target
+    mid-sequence (Keith 2026-08-02); default 'auto' picks the end nearest
+    the target for the shortest total run.
   mode: parallel
   fields:
     zip:
@@ -28,15 +32,27 @@ zip_set_position:
         number:
           min: 0
           max: 100
+    rebase:
+      description: Which end-stop to home on first - auto (nearest to target),
+        open, or closed
+      required: false
+      selector:
+        select:
+          options:
+          - auto
+          - open
+          - closed
   sequence:
   - variables:
       oc: '{{ 45.75 if zip == ''lr'' else 40.65 }}'
       co: '{{ 52.26 if zip == ''lr'' else 43.93 }}'
       pct: '{{ percent_open | float(0) }}'
+      rebase_mode: '{{ rebase | default(''auto'') }}'
   - choose:
     - conditions:
       - condition: template
-        value_template: '{{ pct >= 50 }}'
+        value_template: '{{ rebase_mode == ''open'' or (rebase_mode == ''auto'' and
+          pct >= 50) }}'
       sequence:
       - action: scene.turn_on
         target:
@@ -226,6 +242,59 @@ coming_home:
     data:
       zip: lr
       percent_open: 60
+      rebase: closed
+good_night:
+  alias: Good Night
+  icon: mdi:weather-night
+  description: >-
+    Keith's good-night command (2026-08-02). Closes the LR ziptrack fully,
+    clears movie mode, and switches off the common-area lights (LR + pantry,
+    kitchen, study, BR3, corridor, the fan light kits) and the common-area
+    fans (LR, living balcony, BR3, yard). Bedroom fans and lights (MBR, BR2)
+    are untouched - people are sleeping under them. The study fan has no
+    controllable entity (dumb motor behind its power gang) so it stays out.
+    Aircons are NOT included yet - no climate entities exist in HA; the Daikin
+    at 192.168.0.13 is discovered but unreachable/never set up. Motion in the
+    LR or BR3 after this runs can still relight those rooms briefly - the
+    night automations stay armed on purpose for safe walking.
+  mode: single
+  sequence:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.lr_movie_mode
+  - action: script.lr_zip_close
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.lr_strip_rgb_mid
+      - light.lr_strip_rgb_round
+      - light.lr_strip_console
+      - light.pantry_strip_rgb
+      - light.pl_strip
+      - light.kitchen_strip_1
+      - light.kitchen_strip_2
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+      - light.study_ceiling
+      - light.study_skylight
+      - light.study_desk_strip
+      - light.br3_spot_1
+      - light.br3_spot_2
+      - light.corridor_down_1
+      - light.corridor_down_2
+      - light.living_room_living_room_fan
+      - light.living_room_living_balcony_fan
+      - light.bedroom_3_bedroom_3_fan
+      - light.kitchen_yard_fan
+  - action: fan.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - fan.living_room_living_room_fan
+      - fan.living_room_living_balcony_fan
+      - fan.bedroom_3_bedroom_3_fan
+      - fan.kitchen_yard_fan
 restore_power:
   alias: Restore Power
   icon: mdi:transmission-tower
