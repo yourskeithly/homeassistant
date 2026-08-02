@@ -175,11 +175,11 @@
     Downlight brightness and colour temperature follow the time of day, warming into
     the evening. Since 2026-08-02 the rule also fires when only SOME of its lights
     are on (skips only when all three already are), and "dark" is satisfied by any
-    of its own lights being on -- on 2026-08-02 the still-active Aqara hub-side rules
-    cut the downlights mid-visit and the old all-off gate plus the LED-inflated lux
-    read (499) blocked every recovery, so fresh motion relit nothing. Trade-off - a
-    motion edge re-applies the ladder over manual per-light tweaks made mid-visit.
-    The hub-side rules themselves still need deleting in the Aqara app.
+    of its own lights being on -- on 2026-08-02 manual S100 presses (not hub rules;
+    Keith confirms the Aqara app has no MT rules) left the room partially on, and the
+    old all-off gate plus the LED-inflated lux read (499) blocked every recovery, so
+    fresh motion relit nothing. Trade-off - a motion edge re-applies the ladder over
+    manual per-light tweaks made mid-visit, including S100 presses.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
