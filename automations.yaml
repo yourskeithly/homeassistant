@@ -373,9 +373,12 @@
     may also switch the strips on, not just hold them. Fires the P2 on-automation
     with skip_condition false, so the dark/mode/strips-off gating and the brightness
     ladder stay in one place. Known risk this reintroduces the optical loop
-    seen pre-c42f55d, where the camera reads its own room's light-off as motion. A 2-minute
-    holdoff after any strip turns off guards the worst edge. If the strips start
-    cycling at night, disable ONLY this automation -- the P2 path is independent.
+    seen pre-c42f55d, where the camera reads its own room's light-off as motion. A
+    45-second holdoff after any strip turns off guards that edge -- the optical false
+    trigger lands within seconds of an off. Cut from 2 min on 2026-08-02 - after the
+    wrongful offs that night, the long holdoff was what kept Keith in the dark while
+    the camera could already see him. If the strips start cycling at night, disable
+    ONLY this automation -- the P2 path is independent.
   triggers:
   - trigger: state
     entity_id: binary_sensor.lr_camera_motion
@@ -390,7 +393,7 @@
           | map('as_timestamp')
           | list
           | max
-          | default(0)) < as_timestamp(now()) - 120 }}
+          | default(0)) < as_timestamp(now()) - 45 }}
   actions:
   - action: automation.trigger
     target:
@@ -495,9 +498,13 @@
 - id: '1781712910632'
   alias: LR - Strips off after no motion 1 min
   description: Turn off LR strips once BOTH the P2 and the camera agree the room has
-    been empty for a minute. The camera acts as a keep-alive covering the P2's PIR
-    blindness to a stationary person -- it can veto the turn-off but never cause a
-    turn-on.
+    been empty -- P2 quiet 1 min, camera quiet 5 min. The camera acts as a keep-alive
+    covering the P2's PIR blindness to a stationary person -- it can veto the turn-off
+    but never cause a turn-on. Camera window widened 1 to 5 min on 2026-08-02 after
+    two wrongful offs (21:29 and 21:51) where the camera's normal 1-2 min quiet gaps
+    on a still TV-watcher expired the old 1-min trigger; the 5s delay-and-recheck in
+    the actions closes the race seen both times, where the camera re-spotted Keith
+    within 1s of the turn-off landing. Cost - an empty LR now keeps its strips ~5 min.
   triggers:
   - trigger: state
     entity_id: binary_sensor.lr_p2_occupancy
@@ -506,7 +513,7 @@
   - trigger: state
     entity_id: binary_sensor.lr_camera_motion
     to: 'off'
-    for: 00:01:00
+    for: 00:05:00
   conditions:
   - condition: state
     entity_id: input_boolean.lr_movie_mode
@@ -532,8 +539,15 @@
   - condition: state
     entity_id: binary_sensor.lr_camera_motion
     state: 'off'
-    for: 00:01:00
+    for: 00:05:00
   actions:
+  - delay: 00:00:05
+  - condition: state
+    entity_id: binary_sensor.lr_p2_occupancy
+    state: 'off'
+  - condition: state
+    entity_id: binary_sensor.lr_camera_motion
+    state: 'off'
   - action: light.turn_off
     target:
       entity_id:
