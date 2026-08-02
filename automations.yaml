@@ -93,7 +93,11 @@
     only when all three already are), and "dark" is satisfied by any of its own lights
     being on -- the LED's glow pushes the P2 lux read over 50, which used to lock the
     rule out for a whole visit after a partial-on. Trade-off - a motion edge re-applies
-    the ladder over manual per-light tweaks made mid-visit.
+    the ladder over manual per-light tweaks made mid-visit. The LED is an onoff-only
+    device (cannot dim), so from 23:00-06:00 it stays off and the downlights' 12%
+    2702K tier is the whole night light (Keith 2026-08-02, "too bright at night") --
+    unless both downlights are unreachable (e.g. wall switch cut), in which case the
+    LED fires anyway as the only light left.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -111,10 +115,16 @@
     value_template: '{{ not (states(''light.ct_led'') == ''on'' and states(''light.ct_down_1'')
       == ''on'' and states(''light.ct_down_2'') == ''on'') }}'
   actions:
-  - action: light.turn_on
-    continue_on_error: true
-    target:
-      entity_id: light.ct_led
+  - if:
+    - condition: template
+      value_template: '{{ 6 <= now().hour < 23 or (states(''light.ct_down_1'') in
+        [''unavailable'', ''unknown''] and states(''light.ct_down_2'') in [''unavailable'',
+        ''unknown'']) }}'
+    then:
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.ct_led
   - action: light.turn_on
     continue_on_error: true
     target:
@@ -182,6 +192,10 @@
     manual per-light tweaks made mid-visit, including S100 presses. During day hours
     a manual/S100 off starts the house override timer (rule added 2026-08-02, Keith's
     request) and this rule stands down while it runs; at night motion always relights.
+    The LED is an onoff-only device (cannot dim), so from 23:00-06:00 it stays off
+    and the downlights' 12% 2702K tier is the whole night light (Keith 2026-08-02,
+    "too bright at night") -- unless both downlights are unreachable (e.g. wall switch
+    cut), in which case the LED fires anyway as the only light left.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -207,10 +221,16 @@
     value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_2'')
       == ''on'' and states(''light.mt_down_3'') == ''on'') }}'
   actions:
-  - action: light.turn_on
-    continue_on_error: true
-    target:
-      entity_id: light.mt_led
+  - if:
+    - condition: template
+      value_template: '{{ 6 <= now().hour < 23 or (states(''light.mt_down_2'') in
+        [''unavailable'', ''unknown''] and states(''light.mt_down_3'') in [''unavailable'',
+        ''unknown'']) }}'
+    then:
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.mt_led
   - action: light.turn_on
     continue_on_error: true
     target:
