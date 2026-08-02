@@ -819,12 +819,12 @@
     state: 'on'
     for: 00:05:00
   actions:
-  - action: script.coming_home
   - action: notify.mobile_app_keith_s24_ultra
     data:
       title: Welcome home
       message: LR camera saw movement at {{ now().strftime('%H:%M') }} -- away mode
-        off, welcome lights handled by the LR ladder.
+        off, welcome lights on the LR ladder, ziptrack heading to 60% open.
+  - action: script.coming_home
   mode: single
 - id: '1786025520001'
   alias: House - Start override timer on manual off (MT, day only)
