@@ -179,12 +179,22 @@
     Keith confirms the Aqara app has no MT rules) left the room partially on, and the
     old all-off gate plus the LED-inflated lux read (499) blocked every recovery, so
     fresh motion relit nothing. Trade-off - a motion edge re-applies the ladder over
-    manual per-light tweaks made mid-visit, including S100 presses.
+    manual per-light tweaks made mid-visit, including S100 presses. During day hours
+    a manual/S100 off starts the house override timer (rule added 2026-08-02, Keith's
+    request) and this rule stands down while it runs; at night motion always relights.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'on'
   conditions:
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: timer.house_manual_override
+      state: idle
+    - condition: time
+      after: '21:00:00'
+      before: 06:00:00
   - condition: or
     conditions:
     - condition: numeric_state
@@ -725,7 +735,9 @@
     1/2) drop off the network in clusters and self-recover (first confirmed 2026-08-01).
     Ping the phone when one sits unavailable 5+ min so we build a correlation record
     of drop-out windows. Soft failures (node up but ignoring commands) don't show as
-    unavailable -- the watchdog hunts those via system_log signatures instead.
+    unavailable -- the watchdog hunts those via system_log signatures instead. A wall
+    switch cut looks identical but does NOT self-recover -- the 2026-08-02 21:00 CT
+    "drop-out" was Keith killing the wall switch; rule that out before blaming Matter.
   triggers:
   - trigger: state
     entity_id:
@@ -750,6 +762,35 @@
   triggers:
   - trigger: state
     entity_id: light.br3_spot_1
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.to_state.context.parent_id is none }}'
+  - condition: time
+    after: 06:00:00
+    before: '21:00:00'
+  actions:
+  - action: timer.start
+    target:
+      entity_id: timer.house_manual_override
+    data:
+      duration: 01:00:00
+  mode: single
+- id: '1786025520001'
+  alias: House - Start override timer on manual off (MT, day only)
+  description: When any MT light is manually turned off during DAY hours (wall switch
+    or Keith's S100 panel -- both arrive with no parent context), start the house
+    override timer so the MT on-rule stands down instead of relighting on the exit
+    motion. Night manual off doesn't start the timer -- Keith wants motion to always
+    relight at night (2026-08-02, same trade-off as LR/BR3). The MT 25-min off rule
+    carries a parent context, so automation offs never start the timer.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.mt_led
+    - light.mt_down_2
+    - light.mt_down_3
     from: 'on'
     to: 'off'
   conditions:
