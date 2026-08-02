@@ -797,6 +797,34 @@
     data:
       duration: 01:00:00
   mode: single
+- id: '1786026600001'
+  alias: House - Coming home welcome (LR camera)
+  description: Keith's request 2026-08-02 - the LR G3 is the coming-home trigger.
+    Armed only while House Away is on (set by script.leaving_home), so the camera's
+    constant motion chatter while people are home never fires this. The away flag
+    must have been on 3+ min, so Keith's own exit through the LR after saying
+    "leaving home" (and the optical blip when the lights cut) can't bounce the
+    welcome. Runs script.coming_home, which disarms away and fires the LR
+    on-automation with conditions intact (dark gate, ladder). Known residual - a
+    camera false-positive in the empty flat runs the welcome and disarms away; if
+    that shows up in the ledger, gate this on a second signal before trusting it.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.lr_camera_motion
+    to: 'on'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.house_away
+    state: 'on'
+    for: 00:03:00
+  actions:
+  - action: script.coming_home
+  - action: notify.mobile_app_keith_s24_ultra
+    data:
+      title: Welcome home
+      message: LR camera saw movement at {{ now().strftime('%H:%M') }} -- away mode
+        off, welcome lights handled by the LR ladder.
+  mode: single
 - id: '1786025520001'
   alias: House - Start override timer on manual off (MT, day only)
   description: When any MT light is manually turned off during DAY hours (wall switch

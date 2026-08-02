@@ -1,3 +1,89 @@
+leaving_home:
+  alias: Leaving Home
+  icon: mdi:home-export-outline
+  description: >-
+    Keith's leaving-home command (2026-08-02). Clears movie mode and the manual
+    override timer so nothing blocks the coming-home welcome, switches off every
+    named room light, then arms House Away -- which is what lets the LR G3 act
+    as the coming-home trigger. Leave the flat within 3 minutes of running this:
+    the welcome automation ignores the camera for the first 3 minutes of away
+    so your own exit through the LR doesn't bounce the lights back on.
+
+    Deliberately NOT touched: the *_power wall gangs (cutting them makes smart
+    devices unavailable), every unrenamed aqara_wall_switch_h1_pro_* gang (the
+    2026-07-26 rename walkaround is unfinished, so their loads are unknown --
+    add confirmed dumb-load gangs once it resumes), all fans (kids may be
+    sleeping under one), the BR2 kids' spots, guest mode (a multi-day state
+    that outlives one departure), and camera/voice hardware.
+  mode: single
+  sequence:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.lr_movie_mode
+  - action: timer.cancel
+    target:
+      entity_id: timer.house_manual_override
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.lr_strip_rgb_mid
+      - light.lr_strip_rgb_round
+      - light.lr_strip_console
+      - light.pantry_strip_rgb
+      - light.pl_strip
+      - light.study_ceiling
+      - light.study_skylight
+      - light.study_desk_strip
+      - light.kitchen_strip_1
+      - light.kitchen_strip_2
+      - light.kitchen_front_downlight
+      - light.kitchen_back_downlight
+      - light.corridor_down_1
+      - light.corridor_down_2
+      - light.mbr_down_1
+      - light.mbr_down_2
+      - light.mbr_down_3
+      - light.mbr_strip_cove
+      - light.mbr_strip_wardrobe
+      - light.mt_led
+      - light.mt_down_2
+      - light.mt_down_3
+      - light.ct_led
+      - light.ct_down_1
+      - light.ct_down_2
+      - light.br3_spot_1
+      - light.br3_spot_2
+      - light.br2_strip_wardrobe
+      - light.smart_dimmable_led_driver
+      - light.smart_dimmable_led_driver_2
+      - light.aqara_led_light_strip_driver_5
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.house_away
+coming_home:
+  alias: Coming Home
+  icon: mdi:home-import-outline
+  description: >-
+    Keith's coming-home command (2026-08-02). Disarms House Away, clears the
+    manual override timer, then fires the LR on-automation with its conditions
+    intact -- so the strips light on the time-of-day ladder when it's dark and
+    nothing happens on a bright afternoon. Usually run automatically by the
+    "House - Coming home welcome (LR camera)" automation; safe to run by voice
+    any time, armed or not.
+  mode: single
+  sequence:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.house_away
+  - action: timer.cancel
+    target:
+      entity_id: timer.house_manual_override
+  - action: automation.trigger
+    target:
+      entity_id: automation.lr_strips_on_when_dark_motion
+    data:
+      skip_condition: false
 restore_power:
   alias: Restore Power
   icon: mdi:transmission-tower
