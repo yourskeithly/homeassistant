@@ -603,7 +603,9 @@
     90s on 2026-08-03 (audit) - history
     showed camera edges up to ~58s after a spot off, so 10s let the away backstop's
     own offs relight the room in a 5-min flash cycle; the cost is no auto-relight
-    for 90s after any spot off, same trade as the LR replica's 45s.
+    for 90s after any spot change (either spot), same trade as the LR replica's
+    45s. Holdoff widened spot_1-only -> max over both spots on 2026-08-04
+    (cross-audit) - an event touching only spot_2 left the holdoff open.
   triggers:
   - trigger: state
     entity_id: binary_sensor.br3_camera_motion
@@ -637,8 +639,13 @@
     value_template: '{{ states(''light.br3_spot_1'') != ''on'' and states(''light.br3_spot_2'')
       != ''on'' }}'
   - condition: template
-    value_template: '{{ (now() - states.light.br3_spot_1.last_changed).total_seconds()
-      > 90 }}'
+    value_template: >-
+      {{ ([states.light.br3_spot_1, states.light.br3_spot_2]
+          | map(attribute='last_changed')
+          | map('as_timestamp')
+          | list
+          | max
+          | default(0)) < as_timestamp(now()) - 90 }}
   - condition: template
     value_template: '{{ trigger.from_state is not none and (trigger.to_state.last_changed
       - trigger.from_state.last_changed).total_seconds() > 2 }}'
@@ -1020,7 +1027,11 @@
     context, app/voice carry user context), and the whole rule stands down
     while binary_sensor.house_activity reads motion - the PIR-only aggregate
     (10-min hold) is the robust someone-is-around indication Keith asked for,
-    so a kid moving anywhere in the house pauses all ghost handling.
+    so a kid moving anywhere in the house pauses all ghost handling. Since
+    2026-08-04 (cross-audit) house_activity is re-checked after the 30-min
+    wait too, not just at trigger time - a kid waking at 2am and pressing an
+    MT wall control must not read as a second ghost and cut the gang on an
+    occupied bathroom (REQ-HOUSE-004 allows kids home while away is armed).
   triggers:
   - trigger: state
     entity_id:
@@ -1059,7 +1070,7 @@
   - if:
     - condition: template
       value_template: '{{ wait.completed and is_state(''input_boolean.house_away'',
-        ''on'') }}'
+        ''on'') and states(''binary_sensor.house_activity'') != ''on'' }}'
     then:
     - if:
       - condition: template
