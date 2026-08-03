@@ -987,9 +987,11 @@
     reads 'on' 10 min after the cut, the gang is restored and Keith is notified
     that the mapping is wrong. mbr_down_1 and both corridor downlights have no
     identified gang (rename walkaround unfinished) and only get repeat off
-    commands. Requires power_on_behaviour 'off' on the cut lights so the restore
-    does not relight them - re-verified and re-set 2026-08-03; these selects have
-    drifted back to 'on' at least once before.
+    commands. The downlights' power_on_behaviour is deliberately ON (Keith
+    2026-08-03, dumb-way switch use), so restoring a cut gang relights its
+    bulbs - the coming_home cleanup step switches the suspects off after
+    restore_power runs, and the wrong-mapping path here re-issues an off after
+    restoring the gang for the same reason.
   triggers:
   - trigger: state
     entity_id:

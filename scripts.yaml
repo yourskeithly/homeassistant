@@ -226,9 +226,13 @@ coming_home:
     Usually run automatically by the "House - Coming home welcome (LR camera)"
     automation; safe to run by voice any time, armed or not. Since 2026-08-03 it
     also runs script.restore_power early on, so any wall gang the away ghost-light
-    escalation cut while the house was empty is re-powered on arrival (harmless
-    no-op when nothing was cut; the downlights' power_on_behaviour is off, so
-    re-powering does not light them).
+    escalation cut while the house was empty is re-powered on arrival. The
+    downlights' power_on_behaviour is deliberately ON (Keith 2026-08-03 - a
+    physical gang flip must light the room for dumb-way use), so re-powering a
+    cut gang relights its downlights; the cleanup step after the LR welcome
+    waits for those bulbs to rejoin and switches them off. On a normal arrival
+    with nothing cut, the wait passes instantly and the turn-off is a no-op, so
+    the zip leg is not delayed.
   mode: single
   sequence:
   - action: input_boolean.turn_off
@@ -244,6 +248,24 @@ coming_home:
       entity_id: automation.lr_strips_on_when_dark_motion
     data:
       skip_condition: false
+  - wait_template: >-
+      {{ expand('light.mt_down_2', 'light.mt_down_3', 'light.mbr_down_1',
+                'light.mbr_down_2', 'light.mbr_down_3', 'light.corridor_down_1',
+                'light.corridor_down_2')
+         | selectattr('state', 'eq', 'unavailable') | list | count == 0 }}
+    timeout: 00:01:30
+    continue_on_timeout: true
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.mt_down_2
+      - light.mt_down_3
+      - light.mbr_down_1
+      - light.mbr_down_2
+      - light.mbr_down_3
+      - light.corridor_down_1
+      - light.corridor_down_2
   - action: script.zip_set_position
     data:
       zip: lr
@@ -392,15 +414,17 @@ restore_power:
     seconds. Do not re-add until either the gangs are decoupled or
     power_on_behaviour is changed to `off`.
 
-    As of 2026-08-01 every downlight driver in the house (MT, CT, MBR, corridor)
-    has power_on_behaviour `off`, so this script merely re-powers them -- none of
-    these lights switch on as a side effect any more. CAUTION: on 2026-08-03 four
-    of those selects (mbr_down_2, mbr_down_3, both corridor) were found drifted
-    back to `on` and were re-set to `off` -- the setting does not reliably stick,
-    so re-verify the selects whenever downlights start relighting after power
-    events. Note the corridor selects are cross-labelled: the entity named
-    corridor_down_1_power_on_behaviour belongs to the Corridor Down 2 device and
-    vice versa.
+    POWER-ON BEHAVIOUR IS DELIBERATELY `on` for the MT/MBR/corridor downlights
+    (Keith, 2026-08-03): a physical gang flip must light the room so the switches
+    keep working the dumb way for family and guests. (A 2026-08-01 session had
+    set them `off`; Keith reverted them, and a 2026-08-03 session mistakenly
+    "fixed" them back before learning the setting was intentional. Do NOT set
+    them to `off` again.) Consequence: running this script relights the
+    downlights behind any gang that was off -- the coming_home cleanup step
+    handles that on arrival; anyone running this manually should expect those
+    downlights to come on and switch them off after. Note the corridor selects
+    are cross-labelled: the entity named corridor_down_1_power_on_behaviour
+    belongs to the Corridor Down 2 device and vice versa.
   mode: single
   sequence:
   - action: light.turn_on
