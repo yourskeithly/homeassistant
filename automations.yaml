@@ -33,12 +33,18 @@
   mode: single
 - id: '1781705620945'
   alias: Study - Strips off after no motion 1 min
-  description: Turn off Study strips after 1 minute of no motion
+  description: Turn off Study strips after 1 minute of no motion. 2026-08-03 - added
+    the 5-min sweep trigger (all off-rules got it) so a reload/restart that eats the
+    pending edge timer, or a light switched on in an already-empty room, still gets
+    turned off within 5 min; the occupancy condition gained the matching 1-min hold
+    so the sweep can never fire inside a live visit's PIR gap.
   triggers:
   - trigger: state
     entity_id: binary_sensor.study_p2_occupancy
     to: 'off'
     for: 00:01:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: or
     conditions:
@@ -51,6 +57,7 @@
   - condition: state
     entity_id: binary_sensor.study_p2_occupancy
     state: 'off'
+    for: 00:01:00
   actions:
   - action: light.turn_off
     target:
@@ -149,12 +156,18 @@
     trade-off -- the ceiling-mounted P2 still cannot see a motionless seated person,
     and the prior 8 days show ~half of visits will go dark mid-visit at this timeout
     (a wave relights instantly from the ceiling mount). MT uses 15 min instead; see
-    that rule before copying this value anywhere.
+    that rule before copying this value anywhere. 2026-08-03 - added the 5-min sweep
+    trigger after the CT lights sat on for 50+ min - an automation reload landed
+    inside the 4-min countdown and silently cancelled it, and edge-triggered rules
+    never recover a lost edge (same gap as the MT 14:57 ghost). The occupancy-off
+    4-min condition makes the sweep safe during visits.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'off'
     for: 00:04:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: or
     conditions:
@@ -258,12 +271,18 @@
     ("25 minutes seems really long") with the shower risk explicitly restated and
     accepted - expect occasional lights-off on a long shower or seated visit. If
     that starts to grate, restore 25 min or add a second presence signal (humidity
-    sensor or mmWave) before shortening again.
+    sensor or mmWave) before shortening again. 2026-08-03 - added the 5-min sweep
+    trigger (all off-rules got it) so a reload/restart that eats the pending edge
+    timer, or a light switched on in an already-empty room (the 14:57 ghost burned
+    3h this way), still gets turned off; the occupancy-off 15-min condition keeps
+    the sweep out of live visits.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'off'
     for: 00:15:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: or
     conditions:
@@ -501,6 +520,8 @@
     entity_id: light.kitchen_strip_2
     to: 'off'
     for: 00:03:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: state
     entity_id: input_boolean.house_guest_mode
@@ -548,6 +569,8 @@
     entity_id: binary_sensor.lr_camera_motion
     to: 'off'
     for: 00:05:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: state
     entity_id: input_boolean.lr_movie_mode
@@ -708,12 +731,18 @@
   mode: single
 - id: '1781929450900'
   alias: BR3 - Spots off after no motion 5 min
-  description: ''
+  description: 2026-08-03 - added the 5-min sweep trigger (all off-rules got it) so
+    a reload/restart that eats the pending edge timer, or a light switched on in an
+    already-empty room, still gets turned off; the camera-off condition gained the
+    matching 5-min hold so the sweep can never fire while the camera still sees
+    someone or just lost them.
   triggers:
   - trigger: state
     entity_id: binary_sensor.br3_camera_motion
     to: 'off'
     for: 00:05:00
+  - trigger: time_pattern
+    minutes: /5
   conditions:
   - condition: or
     conditions:
@@ -726,6 +755,7 @@
   - condition: state
     entity_id: binary_sensor.br3_camera_motion
     state: 'off'
+    for: 00:05:00
   actions:
   - action: light.turn_off
     target:
