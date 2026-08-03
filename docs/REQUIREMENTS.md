@@ -105,7 +105,10 @@ earliest evidence is used and marked *approximate*.
 - **Behaviour:** While `input_boolean.lr_movie_mode` is on, neither the LR strip
   on-rule nor the off-rule runs — the room's lighting is fully manual for the film.
   `script.leaving_home` and `script.good_night` clear the flag so it cannot outlive
-  the evening and block the coming-home welcome.
+  the evening and block the coming-home welcome. Movie Mode gates ONLY the two LR
+  strip rules — no other room (audited 2026-08-04 and confirmed already compliant
+  with the LR-only scope of REQ-HOUSE-014; the leaving_home/good_night resets are
+  flag clears, not gates).
 - **Why / trade-offs:** Motion lighting during a movie is unwanted; the flag is
   cleared by the departure/night scripts so it never sticks.
 - **Delivered by:**
@@ -133,7 +136,8 @@ earliest evidence is used and marked *approximate*.
 ### REQ-KITCHEN-001 — Kitchen downlights follow presence (warm-white evenings, off when empty)
 
 - **Stated:** 2026-08-01, Keith (commits `ea93faa`, `33e473e` — the 500 ms/500 ms
-  power-cycle timing "matches the manual flick that is known to work").
+  power-cycle timing "matches the manual flick that is known to work"). Guest-mode
+  gate removed 2026-08-04 (commit `71f38e6`, REQ-HOUSE-014).
 - **Behaviour:** The kitchen strips are switched hub-side by an Aqara presence sensor
   that is NOT in HA, so strip-on is used as the presence proxy (the kitchen G3
   exposes no motion sensor to HA — Matter-only pairing). Between 19:00 and 21:30, a
@@ -141,11 +145,17 @@ earliest evidence is used and marked *approximate*.
   on-off-on power cycle (500 ms steps) — but only when both downlights are off, so it
   never blinks a light someone is already using. All day, both strips off for 3 min
   means the presence sensor sees nobody, and the downlights are switched off however
-  they were turned on. Guest Mode disables both rules.
+  they were turned on. Since 2026-08-04 NEITHER rule gates on Guest Mode or Movie
+  Mode — those modes are living-room-only (REQ-HOUSE-014); the kitchen stays fully
+  automatic even with guests in the house. (Before 2026-08-04, Guest Mode disabled
+  both rules — that gating was removed in commit `71f38e6`.)
 - **Why / trade-offs:** Evening warm light plus no burning downlights in an empty
   kitchen, without any HA-visible presence sensor. No optical-loop risk — the
   hub-side sensor is radar, blind to light changes. The presence proxy inherits
-  whatever behaviour the hub-side rules have.
+  whatever behaviour the hub-side rules have. Accepted consequence of the 2026-08-04
+  scope change (put to Keith, flagged for his veto, no objection): during Guest Mode
+  the evening on-off-on warm-white power-cycle can fire with guests present, and the
+  downlights auto-off ~3 min after hub-side presence drops.
 - **Delivered by:**
 
   | id | alias | role |
@@ -153,7 +163,8 @@ earliest evidence is used and marked *approximate*.
   | `1785960000002` | Kitchen - Downlights warm white on presence (evening) | evening warm-white on-rule (power-cycle trick) |
   | `1785960000003` | Kitchen - Downlights off when kitchen empty | all-day off-rule with 5-min sweep |
 
-- **Status:** Active (verified enabled 2026-08-04).
+- **Status:** Active (verified enabled 2026-08-04, including live read-back after
+  the guest-gate removal).
 
 ### REQ-STUDY-001 — Study strips on motion when dark; off when empty or bright
 
@@ -636,23 +647,63 @@ earliest evidence is used and marked *approximate*.
 
 - **Stated:** date unknown; present since the earliest git evidence 2026-07-25
   (approximate).
-- **Behaviour:** While `input_boolean.house_guest_mode` is on, the LR strip on/off
-  rules and both kitchen downlight rules do not run — guests are not plunged into
-  darkness or blinked at by the power-cycle trick. Guest Mode is a multi-day state:
-  `leaving_home` deliberately does NOT clear it.
+- **Behaviour (as originally built):** While `input_boolean.house_guest_mode` is on,
+  the LR strip on/off rules and both kitchen downlight rules do not run — guests are
+  not plunged into darkness or blinked at by the power-cycle trick. Guest Mode is a
+  multi-day state: `leaving_home` deliberately does NOT clear it.
 - **Why / trade-offs:** Motion timeouts tuned for the family misfire on guests
-  (sleeping on the sofa, unfamiliar with the wall switches).
-- **Delivered by:**
+  (sleeping on the sofa, unfamiliar with the wall switches). The kitchen gating
+  turned out to be broader than Keith wanted — see REQ-HOUSE-014, which narrows the
+  scope to the living room only.
+- **Delivered by (historical):**
 
   | id / entity | alias | role |
   |---|---|---|
   | `input_boolean.house_guest_mode` | House Guest Mode | the mode flag |
-  | `1781712894495`, `1781712910632` | LR on/off rules | gate on the flag |
-  | `1785960000002`, `1785960000003` | Kitchen downlight rules | gate on the flag |
+  | `1781712894495`, `1781712910632` | LR on/off rules | gate on the flag (carried over into REQ-HOUSE-014) |
+  | `1785960000002`, `1785960000003` | Kitchen downlight rules | gated on the flag until 2026-08-04 (removed, commit `71f38e6`) |
 
-- **Status:** Active (verified 2026-08-04).
-- **Open questions:** Study, CT, MT, and BR3 motion rules do NOT gate on Guest Mode —
-  confirm with Keith whether that is intended (guests use the common toilet).
+- **Status:** Superseded by REQ-HOUSE-014 (2026-08-04). The multi-day nature of the
+  flag and the leaving_home non-clear carry over unchanged.
+- **Open questions:** none remaining. The standing question — "Study, CT, MT, and
+  BR3 motion rules do NOT gate on Guest Mode; is that intended?" — was answered by
+  Keith on 2026-08-04: yes, correct and intended. Guest Mode must gate the living
+  room only (REQ-HOUSE-014).
+
+### REQ-HOUSE-014 — Guest Mode and Movie Mode gate the living room only
+
+- **Stated:** 2026-08-04, Keith: "guest modes and movie night modes should only
+  apply to the living room lights."
+- **Behaviour:** `input_boolean.house_guest_mode` and `input_boolean.lr_movie_mode`
+  suspend automatic lighting in the LIVING ROOM ONLY — the LR strip on-rule and
+  off-rule. No other room's automation may gate on either mode; every other room
+  keeps behaving automatically while a mode is on. Concretely: the kitchen downlight
+  rules' Guest Mode conditions were removed (commit `71f38e6`); Movie Mode was
+  audited the same day and was already compliant — it gates only the two LR strip
+  rules, and the `leaving_home`/`good_night` steps merely reset the flag, which is
+  not a gate. This also settles the REQ-HOUSE-013 open question: Study, CT, MT, and
+  BR3 never gating on Guest Mode is correct and intended. Guest Mode remains a
+  multi-day state that `leaving_home` does not clear (from REQ-HOUSE-013), and Movie
+  Mode's flag-clearing on departure/night stays (REQ-LR-004).
+- **Why / trade-offs:** The modes exist to protect the room the guests/film actually
+  occupy; gating other rooms just breaks their automation for no benefit. Accepted
+  consequence, put to Keith with a flag for his veto and not objected to: during
+  Guest Mode the kitchen now behaves fully automatically — the evening (19:00–21:30)
+  on-off-on warm-white power-cycle can fire with guests present, and the downlights
+  auto-off ~3 min after the hub-side presence sensor stops seeing anyone.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `input_boolean.house_guest_mode` | House Guest Mode | guest flag — LR-only scope |
+  | `input_boolean.lr_movie_mode` | LR Movie Mode | movie flag — LR-only scope (see REQ-LR-004) |
+  | `1781712894495` | LR - Strips on when dark + motion | gates on both flags |
+  | `1781712910632` | LR - Strips off after no motion 1 min | gates on both flags |
+  | `1785960000002`, `1785960000003` | Kitchen downlight rules | guest-mode conditions REMOVED here (commit `71f38e6`) — must not be re-added |
+
+- **Status:** Active (implemented 2026-08-04, commit `71f38e6`; live read-back
+  confirmed the kitchen conditions are gone and both kitchen automations enabled).
+  Supersedes the shared-space scope of REQ-HOUSE-013.
 
 ---
 
@@ -672,11 +723,11 @@ starter). Key on the YAML `id:`.
 | `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011 |
 | `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-HOUSE-001 |
 | `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-HOUSE-011 |
-| `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-001, REQ-HOUSE-013 |
+| `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-001, REQ-HOUSE-014 |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
-| `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-013 |
-| `1785960000002` | Kitchen - Downlights warm white on presence (evening) | yes | REQ-KITCHEN-001, REQ-HOUSE-013 |
-| `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011, REQ-HOUSE-013 |
+| `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
+| `1785960000002` | Kitchen - Downlights warm white on presence (evening) | yes | REQ-KITCHEN-001 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
+| `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
 | `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001, REQ-HOUSE-001 |
 | `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
 | `1781929932408` | House - Start override timer on manual off (LR, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
@@ -705,7 +756,7 @@ requirement.
 | `script.mbr_zip_open` / `mbr_zip_close` / `mbr_zip_pause` | MBR Zip Open/Close/Pause | REQ-HOUSE-007 |
 | `timer.house_manual_override` | House Manual Override | REQ-HOUSE-001 (to be replaced under REQ-HOUSE-012) |
 | `input_boolean.house_away` | House Away | REQ-HOUSE-004, REQ-HOUSE-005, REQ-HOUSE-008, REQ-HOUSE-009 |
-| `input_boolean.lr_movie_mode` | LR Movie Mode | REQ-LR-004 |
-| `input_boolean.house_guest_mode` | House Guest Mode | REQ-HOUSE-013 |
+| `input_boolean.lr_movie_mode` | LR Movie Mode | REQ-LR-004, REQ-HOUSE-014 |
+| `input_boolean.house_guest_mode` | House Guest Mode | REQ-HOUSE-014 (formerly REQ-HOUSE-013) |
 | `binary_sensor.house_activity` | House Activity (template, configuration.yaml) | REQ-HOUSE-009 |
 | `sensor.bukit_merah_2hr_forecast`, `sensor.singapore_rain_status` | NEA weather sensors (configuration.yaml) | REQ-BR3-001 (darkness gate) |
