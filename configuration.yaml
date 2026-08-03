@@ -10,6 +10,19 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
+# MT manual-off override (Keith 2026-08-04: override scoped to the MT only;
+# LR/BR3 overrides removed the same day - 10-day evidence pull showed hurt
+# outnumbered helped ~4:1, almost all cross-room collateral and deep-window
+# re-entries). Started by the MT day-only manual-off rule, checked only by
+# the MT motion-on rule, cancelled early once the MT has been P2-clear 5 min
+# (exit confirmed); 1 h is the hard cap. restore: true so an active
+# suppression survives a restart.
+timer:
+  mt_manual_override:
+    name: MT Manual Override
+    duration: "01:00:00"
+    restore: true
+
 # House-wide "someone is moving" signal (Keith 2026-08-03). Holds 'on' for
 # 10 min after the last signal, so brief quiet gaps don't read as "house
 # empty". Used by the away ghost escalation to stand down whenever anyone is

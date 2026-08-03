@@ -151,7 +151,7 @@ leaving_home:
   alias: Leaving Home
   icon: mdi:home-export-outline
   description: >-
-    Keith's leaving-home command (2026-08-02). Clears movie mode and the manual
+    Keith's leaving-home command (2026-08-02). Clears movie mode and the MT
     override timer so nothing blocks the coming-home welcome, switches off every
     named room light, then arms House Away -- which is what lets the LR G3 act
     as the coming-home trigger. Leave the flat within 5 minutes of running this:
@@ -172,7 +172,7 @@ leaving_home:
       entity_id: input_boolean.lr_movie_mode
   - action: timer.cancel
     target:
-      entity_id: timer.house_manual_override
+      entity_id: timer.mt_manual_override
   - action: light.turn_off
     continue_on_error: true
     target:
@@ -217,7 +217,7 @@ coming_home:
   icon: mdi:home-import-outline
   description: >-
     Keith's coming-home command (2026-08-02). Disarms House Away, clears the
-    manual override timer, then fires the LR on-automation with its conditions
+    MT override timer, then fires the LR on-automation with its conditions
     intact -- so the strips light on the time-of-day ladder when it's dark and
     nothing happens on a bright afternoon. Also moves the LR ziptrack that
     leaving_home closed to 60% open -- NOT fully open, the gap limit is Keith's
@@ -258,7 +258,7 @@ coming_home:
     continue_on_error: true
   - action: timer.cancel
     target:
-      entity_id: timer.house_manual_override
+      entity_id: timer.mt_manual_override
   - action: automation.trigger
     target:
       entity_id: automation.lr_strips_on_when_dark_motion

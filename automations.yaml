@@ -216,9 +216,8 @@
   conditions:
   - condition: or
     conditions:
-    - condition: state
-      entity_id: timer.house_manual_override
-      state: idle
+    - condition: template
+      value_template: "{{ states('timer.mt_manual_override') != 'active' }}"
     - condition: time
       after: '21:00:00'
       before: 06:00:00
@@ -310,9 +309,9 @@
 - id: '1781712894495'
   alias: LR - Strips on when dark + motion
   description: Turn on LR strips when the P2 sees motion and the room is measurably
-    dark. Movie Mode, Guest Mode, and house override timer disable. Since 2026-08-01
-    (Keith's request) the camera replica automation below also fires this one via
-    automation.trigger, so all conditions and the brightness ladder live here.
+    dark. Movie Mode and Guest Mode disable. Since 2026-08-01 (Keith's request) the
+    camera replica automation below also fires this one via automation.trigger, so
+    all conditions and the brightness ladder live here.
   triggers:
   - trigger: state
     entity_id: binary_sensor.lr_p2_occupancy
@@ -324,14 +323,6 @@
   - condition: state
     entity_id: input_boolean.house_guest_mode
     state: 'off'
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: timer.house_manual_override
-      state: idle
-    - condition: time
-      after: '21:00:00'
-      before: 06:00:00
   - condition: numeric_state
     entity_id: sensor.lr_p2_illuminance
     below: 50
@@ -608,8 +599,8 @@
   mode: single
 - id: '1781929421495'
   alias: BR3 - Spots on when motion + dark
-  description: Turn on BR3 spots when motion + dark. House override timer only blocks
-    during day. Optical holdoff widened 10s -> 90s on 2026-08-03 (audit) - history
+  description: Turn on BR3 spots when motion + dark. Optical holdoff widened 10s ->
+    90s on 2026-08-03 (audit) - history
     showed camera edges up to ~58s after a spot off, so 10s let the away backstop's
     own offs relight the room in a 5-min flash cycle; the cost is no auto-relight
     for 90s after any spot off, same trade as the LR replica's 45s.
@@ -618,14 +609,6 @@
     entity_id: binary_sensor.br3_camera_motion
     to: 'on'
   conditions:
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: timer.house_manual_override
-      state: idle
-    - condition: time
-      after: '21:00:00'
-      before: 06:00:00
   - condition: or
     conditions:
     - condition: sun
@@ -757,29 +740,6 @@
       - light.br3_spot_1
       - light.br3_spot_2
   mode: single
-- id: '1781929932408'
-  alias: House - Start override timer on manual off (LR, day only)
-  description: When LR strips manually turned off during DAY hours (06:00-21:00),
-    start house override timer. Night manual off doesn't start timer — motion stays
-    responsive.
-  triggers:
-  - trigger: state
-    entity_id: light.lr_strip_rgb_mid
-    from: 'on'
-    to: 'off'
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.to_state.context.parent_id is none }}'
-  - condition: time
-    after: 06:00:00
-    before: '21:00:00'
-  actions:
-  - action: timer.start
-    target:
-      entity_id: timer.house_manual_override
-    data:
-      duration: 01:00:00
-  mode: single
 - id: '1785952800001'
   alias: House - Toilet downlight offline alert
   description: The four Smart Dimmable LED Driver Matter nodes (MT down 2/3, CT down
@@ -811,28 +771,6 @@
         drop-out, since {{ (now() - timedelta(minutes=5)).strftime(''%H:%M'') }}).
         Siblings usually drop together; check the others.'
   mode: parallel
-- id: '1781964706164'
-  alias: House - Start override timer on manual off (BR3, day only)
-  description: When BR3 spots manually turned off during DAY hours, start house override
-    timer. Night manual off doesn't start timer.
-  triggers:
-  - trigger: state
-    entity_id: light.br3_spot_1
-    from: 'on'
-    to: 'off'
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.to_state.context.parent_id is none }}'
-  - condition: time
-    after: 06:00:00
-    before: '21:00:00'
-  actions:
-  - action: timer.start
-    target:
-      entity_id: timer.house_manual_override
-    data:
-      duration: 01:00:00
-  mode: single
 - id: '1786026600001'
   alias: House - Coming home welcome (LR camera)
   description: Keith's request 2026-08-02 - the LR G3 is the coming-home trigger.
@@ -878,13 +816,16 @@
   - action: script.coming_home
   mode: single
 - id: '1786025520001'
-  alias: House - Start override timer on manual off (MT, day only)
+  alias: MT - Start override timer on manual off (day only)
   description: When any MT light is manually turned off during DAY hours (wall switch
-    or Keith's S100 panel -- both arrive with no parent context), start the house
+    or Keith's S100 panel -- both arrive with no parent context), start the MT-scoped
     override timer so the MT on-rule stands down instead of relighting on the exit
-    motion. Night manual off doesn't start the timer -- Keith wants motion to always
-    relight at night (2026-08-02, same trade-off as LR/BR3). The MT 15-min off rule
-    carries a parent context, so automation offs never start the timer.
+    motion. The timer is checked only by the MT on-rule (Keith 2026-08-04 - override
+    scoped to the MT only; the LR/BR3 start rules were removed the same day) and is
+    cancelled early once the MT has been P2-clear 5 min (vacancy cancel rule); 1 h
+    is the hard cap. Night manual off doesn't start the timer -- Keith wants motion
+    to always relight at night (2026-08-02). The MT 15-min off rule carries a parent
+    context, so automation offs never start the timer.
   triggers:
   - trigger: state
     entity_id:
@@ -902,9 +843,44 @@
   actions:
   - action: timer.start
     target:
-      entity_id: timer.house_manual_override
+      entity_id: timer.mt_manual_override
     data:
       duration: 01:00:00
+  mode: single
+- id: '1786300000001'
+  alias: MT - Cancel override timer on vacancy
+  description: >-
+    Keith 2026-08-04 - a manual off's intent belongs to the current visit.
+    Once the MT has been P2-clear for 5 min the visitor has left, so cancel
+    the override early and let the next person get motion lighting; the 1 h
+    timer stays as the hard cap. 5 min (not the off-rule's 15) because the
+    evidence pull showed re-entry blocks as deep as 52-55 min into the fixed
+    window, and a wrong cancel only restores pre-timer behaviour (next motion
+    relights) while a wrong light-off strands someone dark in the shower -
+    asymmetric costs, so the cancel may be aggressive where the off-rule
+    cannot. Known residual - a still occupant (P2 is PIR, blind to the
+    shower) who darkened the room on purpose loses suppression after 5 quiet
+    minutes and relights on their next move. The /5 sweep makes the cancel
+    reload-proof; the timer's restore: true makes it restart-proof.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'off'
+    for: 00:05:00
+  - trigger: time_pattern
+    minutes: /5
+  conditions:
+  - condition: state
+    entity_id: timer.mt_manual_override
+    state: active
+  - condition: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    state: 'off'
+    for: 00:05:00
+  actions:
+  - action: timer.cancel
+    target:
+      entity_id: timer.mt_manual_override
   mode: single
 - id: '1786104000001'
   alias: House - Lights off backstop while away
