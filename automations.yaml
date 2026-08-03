@@ -822,7 +822,7 @@
     override timer so the MT on-rule stands down instead of relighting on the exit
     motion. The timer is checked only by the MT on-rule (Keith 2026-08-04 - override
     scoped to the MT only; the LR/BR3 start rules were removed the same day) and is
-    cancelled early once the MT has been P2-clear 5 min (vacancy cancel rule); 1 h
+    cancelled early once the MT has been P2-clear 15 min (vacancy cancel rule); 1 h
     is the hard cap. Night manual off doesn't start the timer -- Keith wants motion
     to always relight at night (2026-08-02). The MT 15-min off rule carries a parent
     context, so automation offs never start the timer.
@@ -850,23 +850,22 @@
 - id: '1786300000001'
   alias: MT - Cancel override timer on vacancy
   description: >-
-    Keith 2026-08-04 - a manual off's intent belongs to the current visit.
-    Once the MT has been P2-clear for 5 min the visitor has left, so cancel
-    the override early and let the next person get motion lighting; the 1 h
-    timer stays as the hard cap. 5 min (not the off-rule's 15) because the
-    evidence pull showed re-entry blocks as deep as 52-55 min into the fixed
-    window, and a wrong cancel only restores pre-timer behaviour (next motion
-    relights) while a wrong light-off strands someone dark in the shower -
-    asymmetric costs, so the cancel may be aggressive where the off-rule
-    cannot. Known residual - a still occupant (P2 is PIR, blind to the
-    shower) who darkened the room on purpose loses suppression after 5 quiet
-    minutes and relights on their next move. The /5 sweep makes the cancel
-    reload-proof; the timer's restore: true makes it restart-proof.
+    Keith 2026-08-04 + analyst pull 2026-07-25..08-04 - a manual off's intent
+    belongs to the current visit; 15 same-room re-entry blocks (3 in this
+    morning's MT window alone) vs 13 saves justified the early cancel, with
+    the 1 h timer as hard cap. Vacancy = P2 clear 15 min, matched to the MT
+    off-rule so this never believes the room empty sooner than the rule that
+    switches its lights off. Residual (accepted): the P2 is PIR - a still
+    occupant (shower) reads vacant at 15 min, so their next motion relights
+    lights they manually switched off; worst case equals the pre-timer world.
+    Re-entries in the 5-15 min vacancy band stay blocked - the analyst 5-min
+    figure is the tuning knob if that grates, at the cost of more shower
+    relights. The /5 sweep makes the cancel reload/restart-proof.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'off'
-    for: 00:05:00
+    for: 00:15:00
   - trigger: time_pattern
     minutes: /5
   conditions:
@@ -876,7 +875,7 @@
   - condition: state
     entity_id: binary_sensor.mt_p2_occupancy
     state: 'off'
-    for: 00:05:00
+    for: 00:15:00
   actions:
   - action: timer.cancel
     target:

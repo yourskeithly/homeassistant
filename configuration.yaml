@@ -14,9 +14,9 @@ scene: !include scenes.yaml
 # LR/BR3 overrides removed the same day - 10-day evidence pull showed hurt
 # outnumbered helped ~4:1, almost all cross-room collateral and deep-window
 # re-entries). Started by the MT day-only manual-off rule, checked only by
-# the MT motion-on rule, cancelled early once the MT has been P2-clear 5 min
-# (exit confirmed); 1 h is the hard cap. restore: true so an active
-# suppression survives a restart.
+# the MT motion-on rule, cancelled early once the MT has been P2-clear 15 min
+# (exit confirmed, matched to the MT off-rule's vacancy definition); 1 h is
+# the hard cap. restore: true so an active suppression survives a restart.
 timer:
   mt_manual_override:
     name: MT Manual Override
