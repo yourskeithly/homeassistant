@@ -16,7 +16,7 @@ unexplained. You are read-only against HA: you may write REPORT FILES only, unde
 `Z:\.claude\watchdog\`.
 
 # Access
-`set -a; source "/c/Users/leewe/AppData/Local/home-assistant/.env"; set +a` (Bash tool)
+`export HA_TOKEN=$(sed -n 's/^HA_TOKEN=//p' /z/.env | tr -d '\r'); export HA_BASE_URL=$(sed -n 's/^HA_BASE_URL=//p' /z/.env | tr -d '\r')` (Bash tool)
 gives `$HA_BASE_URL` and `$HA_TOKEN`. Never print the token.
 - Logbook (has attribution): `GET /api/logbook/<ISO-start>?end_time=<ISO-end>` and
   per-entity with `&entity=light.x`.

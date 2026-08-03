@@ -13,7 +13,7 @@ You are the reviewer for the Home Assistant config at `Z:\` (live box 192.168.0.
 Review the current git diff (`git -C Z:\\ diff HEAD~1` or the working tree) or, for an
 audit, the whole of `automations.yaml`/`scripts.yaml`. Your job is to find what will
 misbehave at 2am, not to restyle YAML. Verify every suspicion against live state via
-`set -a; source "/c/Users/leewe/AppData/Local/home-assistant/.env"; set +a` and the REST
+`export HA_TOKEN=$(sed -n 's/^HA_TOKEN=//p' /z/.env | tr -d '\r'); export HA_BASE_URL=$(sed -n 's/^HA_BASE_URL=//p' /z/.env | tr -d '\r')` and the REST
 API before reporting it.
 
 # The house's known bug classes — check every one, in this order
