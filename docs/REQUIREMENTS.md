@@ -1,0 +1,711 @@
+# House Requirements & Traceability
+
+## How to read this document
+
+This is the register of what Keith's smart home is **supposed to do**, why, and which
+automations, scripts, and helpers make each behaviour happen. Each requirement has an
+id like `REQ-LR-003` (room code + number; `HOUSE` means cross-room). Numbers are never
+reused. Superseded or withdrawn requirements are kept with their status changed — the
+history is the point. The traceability table at the end maps every automation in
+`automations.yaml` (keyed on its YAML `id:` — aliases and entity_ids drift; entity_ids
+are frozen legacy slugs and must never be treated as identity) to the requirements it
+serves.
+
+Room codes: LR (living room + pantry), KITCHEN, MBR (master bedroom), MT (master
+toilet), BR2 (kids' bedroom 2), BR3 (kids' bedroom 3), STUDY, CT (common toilet),
+CORRIDOR, PL, HOUSE (cross-room).
+
+Backfill note: this document was built 2026-08-04 from automation/script
+`description:` fields, git history (`Z:\` repo, first commit 2026-07-25), automation
+creation timestamps (the UI-created automation ids decode to dates in June 2026), and
+a live read of the running system. Where a request date was never recorded, the
+earliest evidence is used and marked *approximate*.
+
+---
+
+## Requirements register
+
+### REQ-LR-001 — Living-room strips light on motion when dark
+
+- **Stated:** ~2026-06-18 (approximate — automation creation timestamp; predates the
+  git repo).
+- **Behaviour:** When the LR PIR (`binary_sensor.lr_p2_occupancy`) sees motion and the
+  room is measurably dark (`sensor.lr_p2_illuminance` below 50 lux), the LR/pantry
+  strips come on at a time-of-day brightness ladder (50% white mornings, 60%
+  afternoons, 45% evenings, 25% 21:00–23:00, 10% single mid-strip overnight; the
+  round strip drops out of the ladder from 18:00). Must NOT fire while Movie Mode or
+  Guest Mode is on, while the manual override timer is running during the day (see
+  REQ-HOUSE-001/012), or when any of the strips is already on.
+- **Why / trade-offs:** Hands-free lighting in the main living space; the lux gate
+  stops daytime firing; the strips-off gate stops the ladder stamping over manual
+  dimming mid-visit.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781712894495` | LR - Strips on when dark + motion | the on-rule; also the single home of the conditions + ladder, fired by REQ-LR-003 and REQ-HOUSE-005 via `automation.trigger` |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-LR-002 — LR strips off when empty; camera may only HOLD lights on
+
+- **Stated:** off-rule ~2026-06-18 (approximate, creation timestamp); the
+  camera-as-keep-alive-only rule 2026-08-01 (commit `c42f55d` demoted the camera when
+  the P2 arrived, after the pre-existing camera-motion feedback loop, first broken
+  2026-07-26 commit `baf594e`); camera quiet window widened 1→5 min 2026-08-02
+  (commit `b0a8dde`).
+- **Behaviour:** The strips turn off only once BOTH sensors agree the room is empty —
+  P2 quiet 1 min AND the LR G3 camera quiet 5 min — plus a 5-second delay-and-recheck
+  before the off lands. The camera covers the PIR's blindness to a stationary person
+  (TV watcher): it can VETO a turn-off but must never cause a turn-on by this rule
+  (the sanctioned turn-on exception is REQ-LR-003). Movie/Guest mode disable the
+  off-rule. A 5-minute sweep also fires it so a missed edge (reload/restart) cannot
+  strand lights on (REQ-HOUSE-011).
+- **Why / trade-offs:** Two wrongful turn-offs on 2026-08-02 (21:29, 21:51) showed
+  the camera goes quiet 1–2 min on a still viewer; the 5-min window fixes that at the
+  cost of an empty LR keeping its strips ~5 min.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781712910632` | LR - Strips off after no motion 1 min | the sole LR off-rule; camera veto lives in its conditions |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-LR-003 — LR camera may ALSO switch strips ON (explicit exception)
+
+- **Stated:** 2026-08-01, Keith's request — the G3 camera may switch the strips on,
+  not just hold them (commit `fb4f8a4`). Holdoff cut 2 min→45 s on 2026-08-02;
+  extended to guard strip changes in BOTH directions 2026-08-03 (Keith confirmed both
+  on- and off-transitions false-trigger the G3).
+- **Behaviour:** Camera motion fires the REQ-LR-001 automation (with its dark/mode/
+  strips-off conditions intact, so gating and the ladder stay in one place). A
+  45-second holdoff after ANY LR/pantry/console strip changes state (on or off)
+  guards the optical feedback loop — the camera reads its own room's light
+  transitions as motion, with the optical edge landing up to ~10 s after the change.
+  If the strips start cycling at night, disable ONLY this replica automation; the P2
+  path is independent.
+- **Why / trade-offs:** Keith wanted the camera's wider view to light the room, at
+  the known risk of reintroducing the pre-`c42f55d` optical loop; the 45 s holdoff
+  (down from 2 min, which had kept Keith in the dark while the camera could already
+  see him) is the accepted balance. Cost: no camera-triggered relight for 45 s after
+  any strip change.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785960000001` | LR - Strips on from camera motion (replica) | replica trigger path with 45 s optical holdoff |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-LR-004 — Movie Mode suppresses LR motion lighting
+
+- **Stated:** date unknown; present since the earliest git evidence 2026-07-25
+  (approximate).
+- **Behaviour:** While `input_boolean.lr_movie_mode` is on, neither the LR strip
+  on-rule nor the off-rule runs — the room's lighting is fully manual for the film.
+  `script.leaving_home` and `script.good_night` clear the flag so it cannot outlive
+  the evening and block the coming-home welcome.
+- **Why / trade-offs:** Motion lighting during a movie is unwanted; the flag is
+  cleared by the departure/night scripts so it never sticks.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `input_boolean.lr_movie_mode` | LR Movie Mode | the mode flag |
+  | `1781712894495`, `1781712910632` | LR on/off rules | both gate on the flag |
+  | `script.leaving_home`, `script.good_night` | Leaving Home / Good Night | clear the flag |
+
+- **Status:** Active (verified 2026-08-04).
+
+### REQ-LR-005 — Bring the 13 Aqara-app-only LR downlights into HA
+
+- **Stated:** recorded by 2026-08-03 (approximate — from project memory).
+- **Behaviour:** 13 LR downlights currently exist only in the Aqara app and are
+  invisible to every HA automation (they take no part in motion lighting, the away
+  sweep, or ghost defence). They are to be bridged into HA via the Aqara M3's Matter
+  bridge, then identified, renamed, and wired into the LR rules and house defences.
+- **Why / trade-offs:** Until bridged, a third of the LR's lighting is outside every
+  defence this document describes.
+- **Delivered by:** nothing yet.
+- **Status:** Awaiting hardware (M3 Matter bridging by Keith), 2026-08-04.
+
+### REQ-KITCHEN-001 — Kitchen downlights follow presence (warm-white evenings, off when empty)
+
+- **Stated:** 2026-08-01, Keith (commits `ea93faa`, `33e473e` — the 500 ms/500 ms
+  power-cycle timing "matches the manual flick that is known to work").
+- **Behaviour:** The kitchen strips are switched hub-side by an Aqara presence sensor
+  that is NOT in HA, so strip-on is used as the presence proxy (the kitchen G3
+  exposes no motion sensor to HA — Matter-only pairing). Between 19:00 and 21:30, a
+  strip coming on flips the dumb dual-CCT downlights to warm white via a quick
+  on-off-on power cycle (500 ms steps) — but only when both downlights are off, so it
+  never blinks a light someone is already using. All day, both strips off for 3 min
+  means the presence sensor sees nobody, and the downlights are switched off however
+  they were turned on. Guest Mode disables both rules.
+- **Why / trade-offs:** Evening warm light plus no burning downlights in an empty
+  kitchen, without any HA-visible presence sensor. No optical-loop risk — the
+  hub-side sensor is radar, blind to light changes. The presence proxy inherits
+  whatever behaviour the hub-side rules have.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785960000002` | Kitchen - Downlights warm white on presence (evening) | evening warm-white on-rule (power-cycle trick) |
+  | `1785960000003` | Kitchen - Downlights off when kitchen empty | all-day off-rule with 5-min sweep |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-STUDY-001 — Study strips on motion when dark; off when empty or bright
+
+- **Stated:** ~2026-06-17 (approximate — automation creation timestamps; predate the
+  git repo).
+- **Behaviour:** Motion on the Study PIR with the room dark (illuminance below 50)
+  turns on the skylight and desk strips at a time-of-day brightness/colour ladder;
+  only fires when both are off. Strips turn off after 1 min of no motion, and also
+  when the room gets bright (above 200 lux for 30 s) with nobody detected. The
+  off-rule carries the 5-min sweep (REQ-HOUSE-011).
+- **Why / trade-offs:** Short 1-min timeout suits a walk-through room; the
+  brightness-off rule stops the strips fighting daylight.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781705595272` | Study - Strips on when dark + motion | on-rule with ladder |
+  | `1781705620945` | Study - Strips off after no motion 1 min | off-rule + sweep |
+  | `1781705644338` | Study - Strips off when room gets bright | daylight off-rule |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-CT-001 — Common-toilet lights on motion when dark; LED off overnight
+
+- **Stated:** on-rule ~2026-06-17 (approximate, creation timestamp); downlights added
+  2026-08-01 (commits `e3472f6`, `54a4b57`); partial-on recovery 2026-08-02 (commit
+  `faec0cb`); night LED rule 2026-08-02, Keith: "too bright at night" (commit
+  `8350c51`).
+- **Behaviour:** Motion turns on the CT LED and both downlights when the room is dark
+  — where "dark" is satisfied either by lux below 50 or by any of the room's own
+  lights already being on (the LED's glow inflates the lux read past 50, which used
+  to lock the rule out after a partial-on). The rule fires whenever at least one of
+  the three lights is off. Downlight brightness/colour follows the time of day,
+  warming into the evening, down to 12% 2702 K overnight. From 23:00–06:00 the LED
+  (an on/off-only device that cannot dim) must stay OFF — the downlights' 12% tier is
+  the whole night light — unless both downlights are unreachable (e.g. wall switch
+  cut), in which case the LED fires anyway as the only light left.
+- **Why / trade-offs:** A motion edge re-applies the ladder over manual per-light
+  tweaks made mid-visit — accepted so a partial-on can always recover.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781709066696` | CT - Lights on when dark + motion | on-rule, ladder, night LED gate |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-CT-002 — Common-toilet lights off after 4 minutes empty
+
+- **Stated:** 2026-08-01, Keith chose 4 min with the trade-off restated (commit
+  `50f100d`, replacing the 25-min copy of the MT rule from `609182d` the same day).
+- **Behaviour:** All three CT lights turn off after the PIR has been quiet 4 minutes.
+  Sole off-rule for the room. The 5-min sweep (REQ-HOUSE-011) also fires it after an
+  automation reload landed inside the 4-min countdown on 2026-08-03 and silently
+  cancelled it, leaving the lights on 50+ min.
+- **Why / trade-offs:** Keith accepted that the ceiling-mounted PIR cannot see a
+  motionless seated person and that ~half of visits (per the prior 8 days of history)
+  will go dark mid-visit at this timeout — a wave relights instantly. The MT
+  deliberately uses 15 min instead; do not copy this value there.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785902400001` | CT - Lights off after no motion 4 min | sole off-rule + sweep |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-MT-001 — Master-toilet lights on motion when dark; LED off overnight
+
+- **Stated:** on-rule ~2026-06-17 (approximate, creation timestamp); partial-on
+  recovery 2026-08-02 (commit `faec0cb` — manual S100 presses had left the room
+  partially on and the old all-off gate plus the LED-inflated lux read blocked every
+  recovery); night LED rule 2026-08-02, Keith: "too bright at night" (commit
+  `8350c51`).
+- **Behaviour:** Same shape as REQ-CT-001, for the MT LED and downlights 2/3: motion
+  + dark (lux below 50 OR any own light on) lights the room on the time-of-day
+  ladder whenever at least one light is off; 23:00–06:00 the un-dimmable LED stays
+  off (downlights at 12% 2702 K are the night light) unless both downlights are
+  unreachable. Additionally, during day hours (06:00–21:00) the rule stands down
+  while the manual override timer runs (see REQ-HOUSE-001/012); at night motion
+  always relights.
+- **Why / trade-offs:** A motion edge re-applies the ladder over manual/S100
+  per-light tweaks mid-visit — accepted for partial-on recovery. Keith confirmed the
+  Aqara app has no MT rules; the "random" MT behaviour of 2026-08-02 was manual S100
+  presses.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781711024405` | MT - Lights on when dark + motion | on-rule, ladder, night LED gate, override gate |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-MT-002 — Master-toilet lights off after 15 minutes empty
+
+- **Stated:** 25 min on 2026-08-01 (commit `ad4b42d`, replacing a 2-min/10-min pair
+  after eight days of history showed 80 wrongful turn-offs); cut to 15 min on
+  2026-08-03 at Keith's request — "25 minutes seems really long" (commit `bf8fe74`).
+- **Behaviour:** All three MT lights turn off after the PIR has been quiet 15
+  minutes. Sole off-rule for the room. Carries the 5-min sweep (REQ-HOUSE-011) — the
+  2026-08-03 14:57 ghost (a downlight turning itself on in an empty room) burned 3
+  hours because an edge-triggered rule never catches a light that comes on with
+  nobody there. The off carries automation context, so it never starts the override
+  timer.
+- **Why / trade-offs:** The PIR cannot see the shower or a seated person and went
+  quiet up to 19.5 min during real visits; at 15 min occasional lights-off on a long
+  shower is explicitly accepted (restated to Keith at the change). If that grates,
+  restore 25 min or add a second presence signal (humidity or mmWave) before
+  shortening again.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785902400002` | MT - Lights off after no motion 15 min | sole off-rule + sweep |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-BR3-001 — BR3 spots on motion when dark
+
+- **Stated:** ~2026-06-20 (approximate — automation creation timestamp; predates the
+  git repo). Optical holdoff widened 10 s→90 s on 2026-08-03 (audit).
+- **Behaviour:** Motion seen by the BR3 G3 camera turns on both spots at a
+  time-of-day brightness/colour ladder. "Dark" is sun-based (sunset −30 min to
+  sunrise +30 min) OR rain/fog per the NEA Bukit Merah / rainfall sensors — BR3 has
+  no lux sensor. Gated by the manual override timer during day hours
+  (REQ-HOUSE-001/012). Guards against the camera's optical feedback loop: fires only
+  when both spots are off, only when no spot changed in the last 90 s, and only on a
+  camera edge that was preceded by 2+ s of quiet.
+- **Why / trade-offs:** History showed camera edges up to ~58 s after a spot off, so
+  the old 10 s holdoff let the away backstop's own offs relight the room in a 5-min
+  flash cycle; the cost of 90 s is no auto-relight for 90 s after any spot off (same
+  trade as the LR replica's 45 s).
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781929421495` | BR3 - Spots on when motion + dark | on-rule with ladder and holdoff guards |
+
+- **Status:** Active (verified enabled 2026-08-04).
+- **Open questions:**
+  - The house principle "in camera rooms the G3 may only HOLD lights on, never
+    switch them on" (see REQ-LR-002/003) is contradicted here by design necessity:
+    BR3 has no PIR, so its camera IS the on-trigger, wrapped in holdoff/debounce
+    guards instead. Keith to confirm BR3 is a standing exception (like the LR
+    replica) or whether a PIR should be added so the principle can hold.
+  - Known trap: the BR3 spots report `unavailable` (not `off`) when their feeding
+    Aqara wall switch is off, which silently blocks this automation.
+
+### REQ-BR3-002 — BR3 spots off after 5 minutes empty
+
+- **Stated:** ~2026-06-20 (approximate, creation timestamp).
+- **Behaviour:** Both spots turn off after the camera has seen no motion for 5
+  minutes. Carries the 5-min sweep (REQ-HOUSE-011), with a matching camera-quiet
+  5-min condition so the sweep can never fire while the camera still sees someone or
+  just lost them.
+- **Why / trade-offs:** The camera is also the only presence signal here; 5 min
+  absorbs its normal quiet gaps.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781929450900` | BR3 - Spots off after no motion 5 min | off-rule + sweep |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-001 — Manual daytime off suppresses motion lighting for 1 h (house-wide timer)
+
+- **Stated:** ~2026-06-20 for LR and BR3 (approximate — automation creation
+  timestamps); extended to the MT on 2026-08-02 at Keith's request, with S100 panel
+  presses counting as manual (commit `4a52ad9`).
+- **Behaviour (as originally built):** A manual light-off (no automation parent
+  context — wall switch, app, S100) in the LR, BR3, or MT during day hours
+  (06:00–21:00) starts `timer.house_manual_override` for 1 hour. While the timer
+  runs, the motion on-rules in ALL THREE rooms stand down. Between 21:00 and 06:00
+  the timer is bypassed entirely — a night manual off never starts it, and motion
+  always relights (Keith 2026-08-02, same trade-off stated for all three rooms).
+  `script.leaving_home` and `script.coming_home` cancel the timer so it can never
+  block the welcome lights.
+- **Why / trade-offs:** "I turned it off on purpose, stop relighting me" — without
+  the exit-motion suppression, walking out after a manual off relit the room. The
+  house-wide scope was an artefact of implementation reuse (one shared timer), NOT a
+  deliberate design decision, and the accepted-sounding trade-off ("a bathroom off
+  suppresses LR motion lighting for 1 h") was never actually accepted by Keith — see
+  the 2026-08-04 incident under REQ-HOUSE-012, which supersedes this scope.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `timer.house_manual_override` | House Manual Override | the shared 1 h timer |
+  | `1781929932408` | House - Start override timer on manual off (LR, day only) | LR starter (watches `light.lr_strip_rgb_mid`) |
+  | `1781964706164` | House - Start override timer on manual off (BR3, day only) | BR3 starter (watches `light.br3_spot_1`) |
+  | `1786025520001` | House - Start override timer on manual off (MT, day only) | MT starter (watches all three MT lights) |
+  | `1781712894495`, `1781929421495`, `1781711024405` | LR / BR3 / MT on-rules | gate on the timer during day hours |
+
+- **Status:** Superseded by REQ-HOUSE-012 (2026-08-04). The house-wide behaviour is
+  still what is running until the per-room implementation lands; the starters and
+  gates above remain enabled (verified 2026-08-04).
+
+### REQ-HOUSE-002 — Restore Power brings back every gang feeding a smart device (BR2 excluded)
+
+- **Stated:** 2026-08-01 (commits `c9d72f9`, `4b65f1f`).
+- **Behaviour:** `script.restore_power` (exposed to Assist) switches on every wall
+  gang confirmed to feed a smart load — anything behind an off gang reports
+  `unavailable` and its automations fail silently. Only confirmed smart-load gangs
+  are listed, so the script never switches on an actual dumb light. BR2 is
+  deliberately EXCLUDED: it is the kids' bedroom and its T1 spots restore to
+  `previous`/on (verified 2026-08-01 — the spots came back on within six seconds); do
+  not re-add until the gangs are decoupled or that behaviour is changed. Because
+  power-on behaviour is deliberately ON house-wide (REQ-HOUSE-010), running this
+  relights downlights behind any gang that was off — `coming_home` cleans that up on
+  arrival; anyone running it manually should expect it and switch them off after.
+- **Why / trade-offs:** Family members cut gangs the dumb way; this is the one-shot
+  recovery.
+- **Delivered by:**
+
+  | entity | alias | role |
+  |---|---|---|
+  | `script.restore_power` | Restore Power | the script |
+
+- **Status:** Active (verified 2026-08-04).
+- **Open questions:** the corridor power-on-behaviour selects are cross-labelled
+  (`corridor_down_1_power_on_behaviour` belongs to the Corridor Down 2 device and
+  vice versa) — pending the unfinished 2026-07-26 rename walkaround.
+
+### REQ-HOUSE-003 — Alert when a toilet downlight drops off the network
+
+- **Stated:** 2026-08-01 (commit `4ae3b9a`; drop-out clusters first confirmed
+  2026-08-01).
+- **Behaviour:** When any of the four Smart Dimmable LED Driver Matter nodes (MT down
+  2/3, CT down 1/2) sits `unavailable` for 5+ minutes, ping Keith's phone — siblings
+  usually drop together. MT alerts are suppressed while either MT feeding gang is
+  off, because a wall-switch cut looks identical but does not self-recover (the
+  2026-08-02 21:00 CT "drop-out" was Keith killing the wall switch — rule that out
+  before blaming Matter). Soft failures (node up but ignoring commands) don't show as
+  unavailable; the watchdog hunts those via system-log signatures instead.
+- **Why / trade-offs:** Builds a correlation record of drop-out windows for the
+  Matter reliability investigation.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785952800001` | House - Toilet downlight offline alert | the alert rule |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-004 — "Leaving home" command
+
+- **Stated:** 2026-08-02, Keith (commit `418dd81`; LR zip added `941e359` the same
+  evening).
+- **Behaviour:** `script.leaving_home` clears Movie Mode and the manual override
+  timer (so nothing blocks the coming-home welcome), switches off every named room
+  light, closes the LR ziptrack, then arms `input_boolean.house_away` — which is what
+  makes the LR G3 the coming-home trigger (REQ-HOUSE-005). Leave the flat within the
+  welcome's dead window. Deliberately NOT touched: the `*_power` wall gangs (cutting
+  them makes smart devices unavailable), every unrenamed `aqara_wall_switch_h1_pro_*`
+  gang (loads unknown — 2026-07-26 walkaround unfinished), ALL fans (kids may be
+  sleeping under one), the BR2 kids' spots, Guest Mode (a multi-day state that
+  outlives one departure), and camera/voice hardware.
+- **Why / trade-offs:** Away can be armed with kids asleep at home — the fan/BR2
+  exclusions exist exactly for that; the away defences (REQ-HOUSE-008/009) carry the
+  same exclusions.
+- **Delivered by:**
+
+  | entity | alias | role |
+  |---|---|---|
+  | `script.leaving_home` | Leaving Home | the command |
+  | `input_boolean.house_away` | House Away | the away flag it arms |
+
+- **Status:** Active (verified 2026-08-04).
+
+### REQ-HOUSE-005 — Coming-home welcome: the LR camera is the arrival trigger
+
+- **Stated:** 2026-08-02, Keith (commit `418dd81`). Dead window widened 3→5 min the
+  same evening, per Keith (commit `714ee53`). Strip-change holdoff added by the
+  2026-08-03 audit.
+- **Behaviour:** While House Away has been on for 5+ minutes, motion on the LR G3
+  runs the welcome: notify Keith's phone, then `script.coming_home` — which disarms
+  away, runs `script.restore_power` early (re-powering any gang the ghost escalation
+  cut — REQ-HOUSE-009), cancels the override timer, fires the LR on-automation with
+  its conditions intact (dark gate, ladder — nothing happens on a bright afternoon;
+  a conditional cleanup step switches off downlights relit by a restored gang), and
+  finally parks the LR ziptrack at 60% open (REQ-HOUSE-007). The 5-minute dead
+  window exists so Keith's own exit through the LR after "leaving home" (and the
+  optical blip when the lights cut) can't bounce the welcome; a 45 s holdoff after
+  ANY LR strip change (on or off) also gates the trigger, because the away
+  backstop's own light-offs read as camera motion and were self-disarming away
+  (history: 8 of 82 strip offs produced a camera edge within 1 s). `coming_home` is
+  safe to run by voice any time, armed or not.
+- **Why / trade-offs:** Known residual risk, explicitly accepted for now: a camera
+  false-positive in the empty flat runs the welcome and disarms away. If that shows
+  up in the ledger, gate the welcome on a second signal before trusting it.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `1786026600001` | House - Coming home welcome (LR camera) | armed-while-away trigger with dead window + holdoff |
+  | `script.coming_home` | Coming Home | disarm, restore power, lights, zip |
+  | `input_boolean.house_away` | House Away | arming flag |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-006 — "Good night" command
+
+- **Stated:** 2026-08-02, Keith (commit `88d6d66`).
+- **Behaviour:** `script.good_night` closes the LR ziptrack fully, clears Movie Mode,
+  switches off the common-area lights (LR + pantry, kitchen, study, BR3, corridor,
+  the fan light kits) and the common-area fans (LR, living balcony, BR3, yard).
+  Bedroom fans and lights (MBR, BR2) are untouched — people are sleeping under them.
+  The study fan has no controllable entity (dumb motor behind its power gang) and
+  stays out. Motion in the LR or BR3 afterwards can still relight those rooms
+  briefly — the night automations stay armed on purpose for safe walking.
+- **Why / trade-offs:** Aircons are NOT included yet — no climate entities exist in
+  HA (the Daikin at 192.168.0.13 is discovered but unreachable/never set up).
+- **Delivered by:**
+
+  | entity | alias | role |
+  |---|---|---|
+  | `script.good_night` | Good Night | the command |
+
+- **Status:** Active (verified 2026-08-04).
+
+### REQ-HOUSE-007 — Ziptrack control by scene wrappers; LR zip capped at 60% on arrival (child safety)
+
+- **Stated:** scene-wrapper approach 2026-08-02 (diagnosis: the Tuya zip motors obey
+  only the control DP and report nothing back — the `cover.*` entities are dead for
+  commands AND feedback; commit `941e359`). Timed position engine + 60% cap
+  2026-08-02 (commits `1011351`, `88d6d66`). The 60% gap limit is Keith's wife's
+  child-safety requirement (2026-08-02).
+- **Behaviour:** All zip movement goes through scripts firing Smart Life tap-to-run
+  scenes (`script.lr_zip_open/close/pause`, `script.mbr_zip_*`) — never the cover
+  entities. `script.zip_set_position` reaches intermediate positions by timed travel
+  from Keith's stopwatch calibration (LR 45.75 s close / 52.26 s open, MBR 40.65 /
+  43.93), rebasing to an end-stop first because there is no position feedback. The
+  coming-home sequence parks the LR zip at 60% open, NEVER fully open, and rebases
+  on the CLOSED end so the blind never travels past 60% even mid-sequence. Don't
+  queue two calls on the same zip — they fight.
+- **Why / trade-offs:** Timed positioning drifts with cloud latency (a 0.45 s bias
+  is compensated); end-stop calls are exact. The child-safety cap trades daylight
+  for a gap a child cannot fit through.
+- **Delivered by:**
+
+  | entity | alias | role |
+  |---|---|---|
+  | `script.zip_set_position` | Zip Set Position | timed positional engine (rebase + travel) |
+  | `script.lr_zip_open` / `lr_zip_close` / `lr_zip_pause` | LR Zip Open/Close/Pause | LR end-stop/pause commands |
+  | `script.mbr_zip_open` / `mbr_zip_close` / `mbr_zip_pause` | MBR Zip Open/Close/Pause | MBR end-stop/pause commands |
+  | `script.coming_home` | Coming Home | the 60%-with-closed-rebase caller |
+
+- **Status:** Active (verified 2026-08-04).
+
+### REQ-HOUSE-008 — Lights-off backstop while away
+
+- **Stated:** 2026-08-03 (commit `bf8fe74`), after `mt_down_2` turned itself on at
+  14:57 in an empty house and burned 3 hours.
+- **Behaviour:** Every 5 minutes while House Away is on, sweep the same room lights
+  `leaving_home` switches off and turn off any found on. Rooms with an HA-visible
+  presence signal (LR, Study, MT, CT, BR3) are skipped while it reads motion —
+  because away can be armed with kids asleep at home; kitchen, corridor, MBR, BR2
+  wardrobe strip and the misc drivers have no HA-visible presence and are swept
+  unconditionally. Same deliberate exclusions as `leaving_home`: power gangs, fans,
+  BR2 spots.
+- **Why / trade-offs:** Edge-triggered off-rules never catch a light that comes on in
+  an already-empty room. Keith chose lights-off house-wide over cutting power gangs.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1786104000001` | House - Lights off backstop while away | the 5-min sweep |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-009 — Ghost-light escalation while away; at-home power-cycle remediation
+
+- **Stated:** 2026-08-03 (commits `e9f5c33`, `135a21a`, `21f9bd9`, `28ec605`), after
+  the ghost-downlight analysis found 60 solo device-side turn-ons in 11 days on the
+  MT/MBR/corridor downlights.
+- **Behaviour:** While House Away is on, a context-less turn-on (no automation
+  parent, no user — the definition of a ghost, per Keith + audit 2026-08-03) of a
+  watched downlight gets an immediate off. If the SAME light ghosts on again within
+  30 min, its feeding wall gang is cut so the ghost source cannot relight it;
+  `restore_power` (run by `coming_home`) re-powers it on arrival, and the arrival
+  cleanup switches the relit downlights off (power-on behaviour is deliberately ON —
+  REQ-HOUSE-010). The gang cut is self-verifying: if the ghost still reads on 10 min
+  after the cut, the gang is restored, the light switched off again, and Keith is
+  told the wiring map is wrong. `mbr_down_1` and both corridor downlights have no
+  identified gang (2026-07-26 walkaround unfinished) and only get repeat off
+  commands. The whole rule stands down while `binary_sensor.house_activity` reads
+  motion — the PIR-only aggregate with a 10-min hold that Keith asked for as the
+  robust someone-is-around signal (P2 PIRs; BR3 camera only when neither spot
+  changed in 90 s; any BR2 device change as the kids' proxy, since BR2 has no
+  sensor). Known accepted cost: a BR2 ghost event also pauses the escalation ~20
+  min. At home the remediation is MANUAL only: `script.power_cycle_mt_downs` /
+  `power_cycle_mbr_downs` cut the gangs 5 min, re-power, and end dark — deliberately
+  never automatic, because the PIR cannot prove the shower is empty and an auto-cut
+  could black out an occupied bathroom with no motion relight possible.
+- **Why / trade-offs:** Second line of defence behind REQ-HOUSE-008; cutting power is
+  the only thing a device-side ghost cannot undo.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `1786190000001` | House - Away ghost light escalation (power cut) | off, escalate to gang cut, self-verify |
+  | `binary_sensor.house_activity` | House Activity | someone-is-around stand-down gate (template sensor, configuration.yaml) |
+  | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | manual at-home remediation |
+  | `script.power_cycle_mbr_downs` | Power Cycle MBR Downlights | manual at-home remediation (mbr_down_1 excluded, gang unknown) |
+  | `script.restore_power` / `script.coming_home` | Restore Power / Coming Home | arrival re-power + cleanup |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-010 — power_on_behaviour is deliberately ON; automations clean up, never reconfigure
+
+- **Stated:** 2026-08-03, Keith (commits `6e38486`, `08fca16`): the "Turn on when the
+  power is restored" Aqara app setting is deliberate and house-wide — a physical gang
+  flip must light the room for dumb-way use by family and guests.
+- **Behaviour:** No automation, script, or agent may set the downlight
+  `power_on_behaviour` selects to `off`. When restoring a cut gang relights its
+  downlights (arrival, restore_power, wrong-mapping recovery), the cleanup is an
+  explicit `light.turn_off` afterwards — never a select change. History: a
+  2026-08-01 HA session had set several selects to `off`, fighting the app policy,
+  and the BR3/BR2 T1 spots were on `previous`; all reachable selects were re-aligned
+  to `on` on 2026-08-03 (MT 2/3, MBR 2/3, corridor 1/2, CT 1/2, BR3 spots 1/2).
+  `mbr_down_1` and the two remaining T1 spots were unavailable and still need setting
+  when their gangs are re-powered.
+- **Why / trade-offs:** The house must keep working the dumb way at every wall gang;
+  the cost is that every re-power relights downlights, which the cleanup steps
+  absorb.
+- **Delivered by:** policy constraint on everything; enforced in
+  `script.restore_power` documentation, the `coming_home` cleanup step, and the
+  ghost-escalation recovery paths.
+- **Status:** Active (2026-08-03).
+
+### REQ-HOUSE-011 — Off-rules must survive reloads and ghost-ons (5-min sweep)
+
+- **Stated:** 2026-08-03 (commit `65ede14`), after the CT 50-min overrun and the MT
+  14:57 3-hour ghost proved edge-triggered off-rules never recover a lost edge.
+- **Behaviour:** Every room off-rule (Study, CT, MT, LR, BR3, Kitchen) carries a
+  `/5`-minute time-pattern trigger in addition to its sensor edge, with a matching
+  sensor-quiet-for condition so the sweep can never turn lights off during a live
+  visit (including inside a PIR quiet gap). A reload/restart that eats a pending
+  edge timer, or a light that comes on in an already-empty room, is corrected within
+  5 minutes.
+- **Why / trade-offs:** Slightly more rule evaluations; no behavioural change during
+  occupancy.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1781705620945` | Study - Strips off after no motion 1 min | sweep + 1-min hold |
+  | `1785902400001` | CT - Lights off after no motion 4 min | sweep + 4-min hold |
+  | `1785902400002` | MT - Lights off after no motion 15 min | sweep + 15-min hold |
+  | `1781712910632` | LR - Strips off after no motion 1 min | sweep + P2/camera holds |
+  | `1781929450900` | BR3 - Spots off after no motion 5 min | sweep + 5-min camera hold |
+  | `1785960000003` | Kitchen - Downlights off when kitchen empty | sweep + 3-min strip hold |
+
+- **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-HOUSE-012 — Override timers must be PER-ROOM
+
+- **Stated:** 2026-08-04, Keith: "the master toilet override timer should only apply
+  to the master toilet lights."
+- **Behaviour:** A manual daytime off in a room suppresses motion lighting for 1 hour
+  in THAT ROOM ONLY. The day-only scope and the 21:00–06:00 bypass (night motion
+  always relights, and a night manual off starts no timer) carry over unchanged from
+  REQ-HOUSE-001. No room's manual off may ever stand down another room's motion
+  lighting.
+- **Why / trade-offs:** The house-wide timer (REQ-HOUSE-001, one shared
+  `timer.house_manual_override` by implementation reuse) bit Keith on the morning of
+  2026-08-04: a 06:20 manual off in the master toilet suppressed living-room motion
+  lighting when he walked into the LR at ~06:38–06:55 — lux was 5, both LR sensors
+  fired, and the on-rule's conditions rejected every trigger because the MT-started
+  timer was still running. Per-room scope removes that cross-room coupling at the
+  cost of one timer + starter per room.
+- **Delivered by:** (pending — the per-room implementation is being designed and
+  implemented as of 2026-08-04; a Sync pass will fill this table in once the change
+  is committed. Until then the REQ-HOUSE-001 rows remain what is actually running.)
+- **Status:** Active — implementation in progress (2026-08-04). Supersedes the
+  house-wide scope of REQ-HOUSE-001.
+
+### REQ-HOUSE-013 — Guest Mode suspends automatic lighting in shared spaces
+
+- **Stated:** date unknown; present since the earliest git evidence 2026-07-25
+  (approximate).
+- **Behaviour:** While `input_boolean.house_guest_mode` is on, the LR strip on/off
+  rules and both kitchen downlight rules do not run — guests are not plunged into
+  darkness or blinked at by the power-cycle trick. Guest Mode is a multi-day state:
+  `leaving_home` deliberately does NOT clear it.
+- **Why / trade-offs:** Motion timeouts tuned for the family misfire on guests
+  (sleeping on the sofa, unfamiliar with the wall switches).
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `input_boolean.house_guest_mode` | House Guest Mode | the mode flag |
+  | `1781712894495`, `1781712910632` | LR on/off rules | gate on the flag |
+  | `1785960000002`, `1785960000003` | Kitchen downlight rules | gate on the flag |
+
+- **Status:** Active (verified 2026-08-04).
+- **Open questions:** Study, CT, MT, and BR3 motion rules do NOT gate on Guest Mode —
+  confirm with Keith whether that is intended (guests use the common toilet).
+
+---
+
+## Traceability table
+
+All 21 automations verified **enabled** against the live system on 2026-08-04.
+Entity_ids shown are frozen legacy slugs — several no longer match the alias (worst
+trap: `automation.house_start_override_timer_on_manual_off_br3` is the **LR**
+starter). Key on the YAML `id:`.
+
+| YAML `id:` | Alias (current) | Enabled | Serves |
+|---|---|---|---|
+| `1781705595272` | Study - Strips on when dark + motion | yes | REQ-STUDY-001 |
+| `1781705620945` | Study - Strips off after no motion 1 min | yes | REQ-STUDY-001, REQ-HOUSE-011 |
+| `1781705644338` | Study - Strips off when room gets bright | yes | REQ-STUDY-001 |
+| `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001 |
+| `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011 |
+| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-HOUSE-001 |
+| `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-HOUSE-011 |
+| `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-001, REQ-HOUSE-013 |
+| `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
+| `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-013 |
+| `1785960000002` | Kitchen - Downlights warm white on presence (evening) | yes | REQ-KITCHEN-001, REQ-HOUSE-013 |
+| `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011, REQ-HOUSE-013 |
+| `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001, REQ-HOUSE-001 |
+| `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
+| `1781929932408` | House - Start override timer on manual off (LR, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
+| `1781964706164` | House - Start override timer on manual off (BR3, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
+| `1786025520001` | House - Start override timer on manual off (MT, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
+| `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003 |
+| `1786026600001` | House - Coming home welcome (LR camera) | yes | REQ-HOUSE-005 |
+| `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008 |
+| `1786190000001` | House - Away ghost light escalation (power cut) | yes | REQ-HOUSE-009 |
+
+Unmapped automations: **none** — every automation id above serves at least one
+requirement.
+
+### Scripts and helpers with behavioural weight
+
+| Entity | Alias | Serves |
+|---|---|---|
+| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-001 (cancels timer) |
+| `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup) |
+| `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004 |
+| `script.restore_power` | Restore Power | REQ-HOUSE-002, REQ-HOUSE-009, REQ-HOUSE-010 |
+| `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009 |
+| `script.power_cycle_mbr_downs` | Power Cycle MBR Downlights | REQ-HOUSE-009 |
+| `script.zip_set_position` | Zip Set Position | REQ-HOUSE-007 |
+| `script.lr_zip_open` / `lr_zip_close` / `lr_zip_pause` | LR Zip Open/Close/Pause | REQ-HOUSE-007 |
+| `script.mbr_zip_open` / `mbr_zip_close` / `mbr_zip_pause` | MBR Zip Open/Close/Pause | REQ-HOUSE-007 |
+| `timer.house_manual_override` | House Manual Override | REQ-HOUSE-001 (to be replaced under REQ-HOUSE-012) |
+| `input_boolean.house_away` | House Away | REQ-HOUSE-004, REQ-HOUSE-005, REQ-HOUSE-008, REQ-HOUSE-009 |
+| `input_boolean.lr_movie_mode` | LR Movie Mode | REQ-LR-004 |
+| `input_boolean.house_guest_mode` | House Guest Mode | REQ-HOUSE-013 |
+| `binary_sensor.house_activity` | House Activity (template, configuration.yaml) | REQ-HOUSE-009 |
+| `sensor.bukit_merah_2hr_forecast`, `sensor.singapore_rain_status` | NEA weather sensors (configuration.yaml) | REQ-BR3-001 (darkness gate) |
