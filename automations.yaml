@@ -474,9 +474,6 @@
     after: '19:00:00'
     before: '21:30:00'
   - condition: state
-    entity_id: input_boolean.house_guest_mode
-    state: 'off'
-  - condition: state
     entity_id: light.kitchen_front_downlight
     state: 'off'
   - condition: state
@@ -510,7 +507,7 @@
   alias: Kitchen - Downlights off when kitchen empty
   description: Runs all day. Both kitchen strips off for 3 min means the hub-side FP2
     sees nobody, so switch off the dumb downlights regardless of how they were turned
-    on. Guest mode disables.
+    on. Guest/movie modes are LR-only (Keith 2026-08-04) and do not gate this.
   triggers:
   - trigger: state
     entity_id: light.kitchen_strip_1
@@ -523,9 +520,6 @@
   - trigger: time_pattern
     minutes: /5
   conditions:
-  - condition: state
-    entity_id: input_boolean.house_guest_mode
-    state: 'off'
   - condition: state
     entity_id: light.kitchen_strip_1
     state: 'off'
