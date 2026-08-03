@@ -34,8 +34,9 @@ earliest evidence is used and marked *approximate*.
   strips come on at a time-of-day brightness ladder (50% white mornings, 60%
   afternoons, 45% evenings, 25% 21:00–23:00, 10% single mid-strip overnight; the
   round strip drops out of the ladder from 18:00). Must NOT fire while Movie Mode or
-  Guest Mode is on, while the manual override timer is running during the day (see
-  REQ-HOUSE-001/012), or when any of the strips is already on.
+  Guest Mode is on, or when any of the strips is already on. Since 2026-08-04 the LR
+  has NO manual-override timer (REQ-HOUSE-012 — its timer gate was removed): a manual
+  daytime off relights on the next motion; Movie Mode is the keep-dark tool.
 - **Why / trade-offs:** Hands-free lighting in the main living space; the lux gate
   stops daytime firing; the strips-off gate stops the ladder stamping over manual
   dimming mid-visit.
@@ -244,8 +245,8 @@ earliest evidence is used and marked *approximate*.
   ladder whenever at least one light is off; 23:00–06:00 the un-dimmable LED stays
   off (downlights at 12% 2702 K are the night light) unless both downlights are
   unreachable. Additionally, during day hours (06:00–21:00) the rule stands down
-  while the manual override timer runs (see REQ-HOUSE-001/012); at night motion
-  always relights.
+  while `timer.mt_manual_override` is running (REQ-HOUSE-012 — a fail-open gate, so
+  a broken timer never blocks relighting); at night motion always relights.
 - **Why / trade-offs:** A motion edge re-applies the ladder over manual/S100
   per-light tweaks mid-visit — accepted for partial-on recovery. Keith confirmed the
   Aqara app has no MT rules; the "random" MT behaviour of 2026-08-02 was manual S100
@@ -289,8 +290,10 @@ earliest evidence is used and marked *approximate*.
 - **Behaviour:** Motion seen by the BR3 G3 camera turns on both spots at a
   time-of-day brightness/colour ladder. "Dark" is sun-based (sunset −30 min to
   sunrise +30 min) OR rain/fog per the NEA Bukit Merah / rainfall sensors — BR3 has
-  no lux sensor. Gated by the manual override timer during day hours
-  (REQ-HOUSE-001/012). Guards against the camera's optical feedback loop: fires only
+  no lux sensor. Since 2026-08-04 BR3 has NO manual-override timer (REQ-HOUSE-012 —
+  its timer gate was removed): a manual daytime off relights on the next camera
+  motion, after the 90 s holdoff below. Guards against the camera's optical feedback
+  loop: fires only
   when both spots are off, only when no spot changed in the last 90 s, and only on a
   camera edge that was preceded by 2+ s of quiet.
 - **Why / trade-offs:** History showed camera edges up to ~58 s after a spot off, so
@@ -349,19 +352,19 @@ earliest evidence is used and marked *approximate*.
   deliberate design decision, and the accepted-sounding trade-off ("a bathroom off
   suppresses LR motion lighting for 1 h") was never actually accepted by Keith — see
   the 2026-08-04 incident under REQ-HOUSE-012, which supersedes this scope.
-- **Delivered by:**
+- **Delivered by (historical — dismantled 2026-08-04, commits `d4ea15a`/`b36365c`):**
 
-  | id / entity | alias | role |
+  | id / entity | alias | fate |
   |---|---|---|
-  | `timer.house_manual_override` | House Manual Override | the shared 1 h timer |
-  | `1781929932408` | House - Start override timer on manual off (LR, day only) | LR starter (watches `light.lr_strip_rgb_mid`) |
-  | `1781964706164` | House - Start override timer on manual off (BR3, day only) | BR3 starter (watches `light.br3_spot_1`) |
-  | `1786025520001` | House - Start override timer on manual off (MT, day only) | MT starter (watches all three MT lights) |
-  | `1781712894495`, `1781929421495`, `1781711024405` | LR / BR3 / MT on-rules | gate on the timer during day hours |
+  | `timer.house_manual_override` | House Manual Override | DELETED (was the last `.storage` helper; replaced by `timer.mt_manual_override` in `configuration.yaml`) |
+  | `1781929932408` | House - Start override timer on manual off (LR, day only) | DELETED |
+  | `1781964706164` | House - Start override timer on manual off (BR3, day only) | DELETED |
+  | `1786025520001` | House - Start override timer on manual off (MT, day only) | kept, re-aliased and repointed to the MT timer (see REQ-HOUSE-012) |
+  | `1781712894495`, `1781929421495` | LR / BR3 on-rules | timer OR-blocks REMOVED — LR/BR3 no longer gate on any override timer |
+  | `1781711024405` | MT on-rule | gate retargeted to `timer.mt_manual_override` (see REQ-HOUSE-012) |
 
-- **Status:** Superseded by REQ-HOUSE-012 (2026-08-04). The house-wide behaviour is
-  still what is running until the per-room implementation lands; the starters and
-  gates above remain enabled (verified 2026-08-04).
+- **Status:** Superseded by REQ-HOUSE-012 (2026-08-04). The house-wide implementation
+  was fully dismantled the same day — nothing of this scope is running any more.
 
 ### REQ-HOUSE-002 — Restore Power brings back every gang feeding a smart device (BR2 excluded)
 
@@ -414,8 +417,10 @@ earliest evidence is used and marked *approximate*.
 
 - **Stated:** 2026-08-02, Keith (commit `418dd81`; LR zip added `941e359` the same
   evening).
-- **Behaviour:** `script.leaving_home` clears Movie Mode and the manual override
-  timer (so nothing blocks the coming-home welcome), switches off every named room
+- **Behaviour:** `script.leaving_home` clears Movie Mode and the MT override timer
+  (`timer.mt_manual_override` since 2026-08-04, REQ-HOUSE-012 — previously the
+  house-wide timer; so nothing blocks the coming-home welcome), switches off every
+  named room
   light, closes the LR ziptrack, then arms `input_boolean.house_away` — which is what
   makes the LR G3 the coming-home trigger (REQ-HOUSE-005). Leave the flat within the
   welcome's dead window. Deliberately NOT touched: the `*_power` wall gangs (cutting
@@ -443,7 +448,8 @@ earliest evidence is used and marked *approximate*.
 - **Behaviour:** While House Away has been on for 5+ minutes, motion on the LR G3
   runs the welcome: notify Keith's phone, then `script.coming_home` — which disarms
   away, runs `script.restore_power` early (re-powering any gang the ghost escalation
-  cut — REQ-HOUSE-009), cancels the override timer, fires the LR on-automation with
+  cut — REQ-HOUSE-009), cancels the MT override timer (`timer.mt_manual_override`
+  since 2026-08-04, REQ-HOUSE-012), fires the LR on-automation with
   its conditions intact (dark gate, ladder — nothing happens on a bright afternoon;
   a conditional cleanup step switches off downlights relit by a restored gang), and
   finally parks the LR ziptrack at 60% open (REQ-HOUSE-007). The 5-minute dead
@@ -621,27 +627,66 @@ earliest evidence is used and marked *approximate*.
 
 - **Status:** Active (verified enabled 2026-08-04).
 
-### REQ-HOUSE-012 — Override timers must be PER-ROOM
+### REQ-HOUSE-012 — Manual-off override timer applies to the MASTER TOILET ONLY
 
-- **Stated:** 2026-08-04, Keith: "the master toilet override timer should only apply
-  to the master toilet lights."
-- **Behaviour:** A manual daytime off in a room suppresses motion lighting for 1 hour
-  in THAT ROOM ONLY. The day-only scope and the 21:00–06:00 bypass (night motion
-  always relights, and a night manual off starts no timer) carry over unchanged from
-  REQ-HOUSE-001. No room's manual off may ever stand down another room's motion
-  lighting.
-- **Why / trade-offs:** The house-wide timer (REQ-HOUSE-001, one shared
-  `timer.house_manual_override` by implementation reuse) bit Keith on the morning of
-  2026-08-04: a 06:20 manual off in the master toilet suppressed living-room motion
-  lighting when he walked into the LR at ~06:38–06:55 — lux was 5, both LR sensors
-  fired, and the on-rule's conditions rejected every trigger because the MT-started
-  timer was still running. Per-room scope removes that cross-room coupling at the
-  cost of one timer + starter per room.
-- **Delivered by:** (pending — the per-room implementation is being designed and
-  implemented as of 2026-08-04; a Sync pass will fill this table in once the change
-  is committed. Until then the REQ-HOUSE-001 rows remain what is actually running.)
-- **Status:** Active — implementation in progress (2026-08-04). Supersedes the
-  house-wide scope of REQ-HOUSE-001.
+- **Stated:** 2026-08-04, Keith — stated in two steps the same morning. First, after
+  the cross-room incident: "the master toilet override timer should only apply to the
+  master toilet lights" (per-room scoping). Then, after the evidence pull, narrowed
+  further the same day: "only apply the override timer to the master toilet for now,
+  there is no need for the rest to have the override timer." The MT-only form is the
+  final decision; the intermediate per-room-everywhere form was never built.
+- **Behaviour:** A manual daytime (06:00–21:00) off of any MT light — wall switch,
+  Keith's S100 panel, or a hub-side Aqara rule; all arrive with no automation parent
+  context — starts `timer.mt_manual_override` for 1 hour. While it runs, ONLY the MT
+  motion on-rule stands down; no other room is affected. The timer is cancelled early
+  once the MT PIR has been clear for 15 minutes (visit over — matched to the MT
+  off-rule's vacancy definition so the cancel never believes the room empty sooner
+  than the rule that switches its lights off; a /5-min sweep makes the cancel
+  reload/restart-proof); 1 hour is the hard cap. The on-rule's gate is fail-open
+  (`!= 'active'` — an `unknown`/`unavailable` timer never blocks relighting) OR'd
+  with the 21:00–06:00 night bypass: night motion always relights, and a night
+  manual off starts no timer (carried over from REQ-HOUSE-001). The MT 15-min
+  off-rule's own offs carry automation context, so they never start the timer. NO
+  OTHER ROOM has an override timer any more: a manual daytime off in the LR or BR3
+  no longer suppresses motion lighting there — the next motion relights the room.
+  Movie Mode is the intentional keep-the-LR-dark tool.
+- **Why / trade-offs:** The house-wide timer (REQ-HOUSE-001) bit Keith on the morning
+  of 2026-08-04: a 06:20 manual off in the master toilet suppressed living-room
+  motion lighting when he walked into the LR at ~06:38–06:55 — lux was 5, both LR
+  sensors fired, and the on-rule rejected every trigger because the MT-started timer
+  was still running. An ha-analyst evidence pull (recorder DB, 2026-07-25 → 08-04,
+  all 25 timer windows) found the timer **helped 13 times vs hurt 49** (~4:1 against)
+  — 34 of the hurts were cross-room collateral and 15 were same-room re-entry blocks
+  (someone coming back into the room they'd darkened and getting no light). That
+  evidence drove both halves of the decision: drop the LR/BR3 timers entirely, and
+  give the surviving MT timer a vacancy cancel so a manual off's intent dies with the
+  visit instead of blocking the next one. Accepted trade-offs, all restated to Keith:
+  - **MT shower residual:** the P2 is PIR — a still occupant (shower) reads vacant at
+    15 min, so their next motion can relight lights they manually switched off; worst
+    case equals the pre-timer world. Re-entries in the 5–15-min vacancy band stay
+    blocked; the analyst's 5-min figure is the documented tuning knob (in the cancel
+    rule's `description:`) if that grates, at the cost of more shower relights.
+  - **LR:** a manual daytime off while dark with continued presence relights on the
+    next P2 motion immediately (~2/day per the evidence, mostly evenings); Movie Mode
+    is the sanctioned keep-dark tool.
+  - **BR3:** same, after the existing 90 s optical holdoff (REQ-BR3-001).
+  - **MT hub-side offs:** Aqara-hub-side offs are context-less and start the timer
+    exactly like a wall press — known and accepted.
+- **Delivered by:**
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `timer.mt_manual_override` | MT Manual Override | the 1 h timer (`configuration.yaml`, `restore: true` so an active suppression survives a restart) |
+  | `1786025520001` | MT - Start override timer on manual off (day only) | starter — watches all three MT lights for context-less daytime offs |
+  | `1786300000001` | MT - Cancel override timer on vacancy | early cancel after 15-min PIR vacancy, /5 sweep |
+  | `1781711024405` | MT - Lights on when dark + motion | the only automation that gates on the timer (fail-open `!= 'active'` OR night bypass) |
+  | `script.leaving_home`, `script.coming_home` | Leaving Home / Coming Home | both cancel the timer so it can never block the welcome lights |
+
+- **Status:** Active (implemented 2026-08-04, commits `d4ea15a` + `b36365c`; all
+  three automations verified enabled and the timer entity live, 2026-08-04).
+  Supersedes REQ-HOUSE-001. An adversarial review of the implementing diff is in
+  progress as of 2026-08-04; any resulting config fixes will land as a follow-up
+  sync — this entry documents what is live now.
 
 ### REQ-HOUSE-013 — Guest Mode suspends automatic lighting in shared spaces
 
@@ -709,10 +754,11 @@ earliest evidence is used and marked *approximate*.
 
 ## Traceability table
 
-All 21 automations verified **enabled** against the live system on 2026-08-04.
-Entity_ids shown are frozen legacy slugs — several no longer match the alias (worst
-trap: `automation.house_start_override_timer_on_manual_off_br3` is the **LR**
-starter). Key on the YAML `id:`.
+All 20 automations verified **enabled** against the live system on 2026-08-04 (after
+the override-timer redesign, commits `d4ea15a`/`b36365c`: two LR/BR3 timer starters
+deleted, one MT vacancy-cancel rule added). Entity_ids are frozen legacy slugs —
+several no longer match the alias (e.g. `automation.br3_spots_on_when_motion_test`
+is the live BR3 on-rule). Key on the YAML `id:`.
 
 | YAML `id:` | Alias (current) | Enabled | Serves |
 |---|---|---|---|
@@ -721,18 +767,17 @@ starter). Key on the YAML `id:`.
 | `1781705644338` | Study - Strips off when room gets bright | yes | REQ-STUDY-001 |
 | `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001 |
 | `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011 |
-| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-HOUSE-001 |
+| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-HOUSE-012 |
 | `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-HOUSE-011 |
-| `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-001, REQ-HOUSE-014 |
+| `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-014 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
 | `1785960000002` | Kitchen - Downlights warm white on presence (evening) | yes | REQ-KITCHEN-001 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
 | `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
-| `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001, REQ-HOUSE-001 |
+| `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
-| `1781929932408` | House - Start override timer on manual off (LR, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
-| `1781964706164` | House - Start override timer on manual off (BR3, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
-| `1786025520001` | House - Start override timer on manual off (MT, day only) | yes | REQ-HOUSE-001 (superseded scope; replacement pending REQ-HOUSE-012) |
+| `1786025520001` | MT - Start override timer on manual off (day only) | yes | REQ-HOUSE-012 |
+| `1786300000001` | MT - Cancel override timer on vacancy | yes | REQ-HOUSE-012 |
 | `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003 |
 | `1786026600001` | House - Coming home welcome (LR camera) | yes | REQ-HOUSE-005 |
 | `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008 |
@@ -741,12 +786,21 @@ starter). Key on the YAML `id:`.
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
 
+Registry leftovers (cosmetic, verified live 2026-08-04): the two deleted timer
+starters left orphaned `unavailable` automation entities in the entity registry —
+`automation.house_start_override_timer_on_manual_off_br3` (was the **LR** starter,
+id `1781929932408`, despite the `br3` slug) and
+`automation.house_start_override_timer_on_manual_off_br3_day_only` (the BR3 starter,
+id `1781964706164`). They run nothing; removing them is a UI/registry cleanup for
+Keith or a config agent, noted here so the misleading slugs don't send anyone
+hunting for live automations that no longer exist.
+
 ### Scripts and helpers with behavioural weight
 
 | Entity | Alias | Serves |
 |---|---|---|
-| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-001 (cancels timer) |
-| `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup) |
+| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-012 (cancels MT timer) |
+| `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup), REQ-HOUSE-012 (cancels MT timer) |
 | `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004 |
 | `script.restore_power` | Restore Power | REQ-HOUSE-002, REQ-HOUSE-009, REQ-HOUSE-010 |
 | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009 |
@@ -754,7 +808,7 @@ requirement.
 | `script.zip_set_position` | Zip Set Position | REQ-HOUSE-007 |
 | `script.lr_zip_open` / `lr_zip_close` / `lr_zip_pause` | LR Zip Open/Close/Pause | REQ-HOUSE-007 |
 | `script.mbr_zip_open` / `mbr_zip_close` / `mbr_zip_pause` | MBR Zip Open/Close/Pause | REQ-HOUSE-007 |
-| `timer.house_manual_override` | House Manual Override | REQ-HOUSE-001 (to be replaced under REQ-HOUSE-012) |
+| `timer.mt_manual_override` | MT Manual Override (configuration.yaml, restore: true) | REQ-HOUSE-012 (replaced the deleted `timer.house_manual_override`, which was the last `.storage` helper) |
 | `input_boolean.house_away` | House Away | REQ-HOUSE-004, REQ-HOUSE-005, REQ-HOUSE-008, REQ-HOUSE-009 |
 | `input_boolean.lr_movie_mode` | LR Movie Mode | REQ-LR-004, REQ-HOUSE-014 |
 | `input_boolean.house_guest_mode` | House Guest Mode | REQ-HOUSE-014 (formerly REQ-HOUSE-013) |
