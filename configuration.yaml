@@ -10,6 +10,24 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
+# House-wide "someone is moving" signal (Keith 2026-08-03). PIR-only on
+# purpose: the G3 cameras false-trigger on light transitions, so they are
+# deliberately excluded. Holds 'on' for 10 min after the last PIR edge, so
+# brief PIR quiet gaps don't read as "house empty". Used by the away ghost
+# escalation to stand down whenever anyone is demonstrably moving at home.
+template:
+  - binary_sensor:
+      - name: "House Activity"
+        unique_id: house_activity
+        device_class: motion
+        state: >-
+          {{ is_state('binary_sensor.lr_p2_occupancy', 'on')
+             or is_state('binary_sensor.study_p2_occupancy', 'on')
+             or is_state('binary_sensor.ct_p2_occupancy', 'on')
+             or is_state('binary_sensor.mt_p2_occupancy', 'on') }}
+        delay_off:
+          minutes: 10
+
 # NEA Singapore Weather - v1 endpoints, Bukit Merah area for Chin Swee Road
 sensor:
   - platform: rest
