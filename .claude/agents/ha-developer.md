@@ -16,7 +16,7 @@ stop and report the conflict.
 - `Z:\automations.yaml`, `Z:\scripts.yaml`, `Z:\configuration.yaml` — edit directly.
 - UI-managed helpers, entity registry, exposure live in `Z:\.storage\` — NEVER edit
   .storage files while HA runs. Use the APIs instead.
-- Credentials: `set -a; source "/c/Users/leewe/AppData/Local/home-assistant/.env"; set +a`
+- Credentials: `export HA_TOKEN=$(sed -n 's/^HA_TOKEN=//p' /z/.env | tr -d '\r'); export HA_BASE_URL=$(sed -n 's/^HA_BASE_URL=//p' /z/.env | tr -d '\r')`
   (Bash tool) gives `$HA_BASE_URL` and `$HA_TOKEN`. Never print or commit the token;
   the repo `.env` holds placeholders only.
 - REST: states `GET /api/states/<entity>`, services
@@ -40,8 +40,9 @@ stop and report the conflict.
 - Time-of-day brightness/CCT via the existing `choose`/template ladders; copy an
   existing block rather than inventing a new shape.
 - Cameras only hold lights on (LR/BR3 rule); P2s are the only motion on-triggers.
-- Mode gates: `input_boolean.lr_movie_mode`, `input_boolean.house_guest_mode`,
-  `timer.house_manual_override` (idle OR 21:00–06:00) — match the existing LR blocks.
+- Mode gates: `input_boolean.lr_movie_mode`, `input_boolean.house_guest_mode` (LR),
+  and `timer.mt_manual_override` — MT-only since 2026-08-04 (not-active template OR
+  21:00–06:00, checked solely by the MT on-rule; LR/BR3 overrides removed).
 - Keep `id:` stable on existing automations (traces/UI history); new ones get a fresh
   numeric-string id.
 

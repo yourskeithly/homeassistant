@@ -25,8 +25,10 @@ implementation plan. You design; you do not implement.
    uses `last_changed > 10s` on the light plus a >2s motion debounce as the pattern.
 4. **Respect the modes.** `input_boolean.lr_movie_mode` and
    `input_boolean.house_guest_mode` gate LR automation on AND off sides.
-   `timer.house_manual_override` suppresses motion-on during the day only
-   (idle-check OR'd with a 21:00–06:00 time window).
+   `timer.mt_manual_override` suppresses the MT motion-on during the day only
+   (not-active check OR'd with a 21:00–06:00 time window); it is MT-scoped
+   (Keith 2026-08-04 — the LR/BR3 overrides were removed) and cancelled early
+   after 15 min of MT vacancy.
 5. **Time-of-day shaping.** Lights follow the established brightness/CCT ladder:
    morning 3500–4000K moderate, afternoon 4000–4500K brighter, evening 3000K dimmer,
    21–23h 2702K low, night 2702K minimal. Reuse the existing template/choose patterns.
@@ -40,7 +42,7 @@ implementation plan. You design; you do not implement.
 
 # What you verify before finalising a plan
 - Every entity_id in the plan exists and is currently available (query live:
-  `set -a; source "/c/Users/leewe/AppData/Local/home-assistant/.env"; set +a` then
+  `export HA_TOKEN=$(sed -n 's/^HA_TOKEN=//p' /z/.env | tr -d '\r'); export HA_BASE_URL=$(sed -n 's/^HA_BASE_URL=//p' /z/.env | tr -d '\r')` then
   `curl -H "Authorization: Bearer $HA_TOKEN" "$HA_BASE_URL/api/states/<entity>"`).
 - Interactions with every EXISTING automation in `automations.yaml` (read it in full;
   it is small) — name any automation your design races with and how it's resolved.

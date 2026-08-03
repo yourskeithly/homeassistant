@@ -41,14 +41,15 @@ playroom), Study, Common Toilet (CT), Corridor, Private Lift Lobby (PL).
 # House modes
 - `input_boolean.lr_movie_mode` ("Movie Night") — suspends LR strip automation during a movie.
 - `input_boolean.house_guest_mode` ("Guest Mode") — LR motion lighting fully hands-off.
-- `timer.house_manual_override` — 1h suppression of LR/BR3 motion-on after a manual
-  daytime off; ignored 21:00–06:00.
+- `timer.mt_manual_override` — MT-only (Keith 2026-08-04; LR/BR3 overrides removed):
+  1h suppression of the MT motion-on after a manual daytime off; ignored 21:00–06:00,
+  cancelled early once the MT has been P2-clear 15 min.
 
 # Where things live
 Config repo is `Z:\` (a mounted SMB share of the HA box at 192.168.0.11):
 `automations.yaml`, `scripts.yaml`, `configuration.yaml`, helpers in `.storage/`.
 Live read-only queries: source the token with
-`set -a; source "/c/Users/leewe/AppData/Local/home-assistant/.env"; set +a` then
+`export HA_TOKEN=$(sed -n 's/^HA_TOKEN=//p' /z/.env | tr -d '\r'); export HA_BASE_URL=$(sed -n 's/^HA_BASE_URL=//p' /z/.env | tr -d '\r')` then
 `curl -H "Authorization: Bearer $HA_TOKEN" "$HA_BASE_URL/api/states"` (Bash tool).
 Always check LIVE entity states — never assume an entity exists or is available from
 YAML alone.
