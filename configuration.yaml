@@ -10,11 +10,19 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
-# House-wide "someone is moving" signal (Keith 2026-08-03). PIR-only on
-# purpose: the G3 cameras false-trigger on light transitions, so they are
-# deliberately excluded. Holds 'on' for 10 min after the last PIR edge, so
-# brief PIR quiet gaps don't read as "house empty". Used by the away ghost
-# escalation to stand down whenever anyone is demonstrably moving at home.
+# House-wide "someone is moving" signal (Keith 2026-08-03). Holds 'on' for
+# 10 min after the last signal, so brief quiet gaps don't read as "house
+# empty". Used by the away ghost escalation to stand down whenever anyone is
+# demonstrably at home. Three signal classes (Keith 2026-08-03 - BR2/BR3 are
+# the kids' rooms and the likeliest occupied rooms while away is armed):
+#   1. The four P2 PIRs (LR/study/CT/MT) - fire only on warm bodies.
+#   2. BR3's G3 camera, but only when neither BR3 spot changed in the last
+#      90s - the G3 false-triggers on its own room's light transitions, so a
+#      ghost spot flicking must not read as a person.
+#   3. Any BR2 device change in the last 10 min (wall gangs, wardrobe strip,
+#      fan, fan light) - BR2 has no motion sensor, so a physical press is the
+#      proxy; kids sleep there. Known cost - a BR2 ghost event also pauses
+#      the escalation for ~20 min, which is acceptable.
 template:
   - binary_sensor:
       - name: "House Activity"
@@ -24,7 +32,19 @@ template:
           {{ is_state('binary_sensor.lr_p2_occupancy', 'on')
              or is_state('binary_sensor.study_p2_occupancy', 'on')
              or is_state('binary_sensor.ct_p2_occupancy', 'on')
-             or is_state('binary_sensor.mt_p2_occupancy', 'on') }}
+             or is_state('binary_sensor.mt_p2_occupancy', 'on')
+             or (is_state('binary_sensor.br3_camera_motion', 'on')
+                 and (as_timestamp(now())
+                      - ([states.light.br3_spot_1, states.light.br3_spot_2]
+                         | map(attribute='last_changed') | map('as_timestamp')
+                         | max)) > 90)
+             or (as_timestamp(now())
+                 - ([states.light.br2_spot_power, states.light.br2_fan_power,
+                     states.light.br2_strip_wardrobe,
+                     states.light.bedroom_2_bedroom_2_fan,
+                     states.fan.bedroom_2_bedroom_2_fan]
+                    | map(attribute='last_changed') | map('as_timestamp')
+                    | max)) < 600 }}
         delay_off:
           minutes: 10
 
