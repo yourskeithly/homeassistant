@@ -414,17 +414,22 @@ restore_power:
     seconds. Do not re-add until either the gangs are decoupled or
     power_on_behaviour is changed to `off`.
 
-    POWER-ON BEHAVIOUR IS DELIBERATELY `on` for the MT/MBR/corridor downlights
-    (Keith, 2026-08-03): a physical gang flip must light the room so the switches
-    keep working the dumb way for family and guests. (A 2026-08-01 session had
-    set them `off`; Keith reverted them, and a 2026-08-03 session mistakenly
-    "fixed" them back before learning the setting was intentional. Do NOT set
-    them to `off` again.) Consequence: running this script relights the
-    downlights behind any gang that was off -- the coming_home cleanup step
-    handles that on arrival; anyone running this manually should expect those
-    downlights to come on and switch them off after. Note the corridor selects
-    are cross-labelled: the entity named corridor_down_1_power_on_behaviour
-    belongs to the Corridor Down 2 device and vice versa.
+    POWER-ON BEHAVIOUR IS DELIBERATELY `on` for ALL downlights (Keith set
+    "Turn on when the power is restored" in the Aqara app house-wide so the
+    switches keep working the dumb way for family and guests). It was not
+    working before 2026-08-03 because (a) a 2026-08-01 HA session set several
+    selects to `off`, fighting the app setting, and (b) the BR3/BR2 T1 spots
+    were on `previous` -- the app setting never propagated to them. All
+    reachable downlight selects were aligned to `on` on 2026-08-03 (MT 2/3,
+    MBR 2/3, corridor 1/2, CT 1/2, BR3 spots 1/2); mbr_down_1 and the two
+    remaining T1 spots were unavailable and still need setting when their
+    gangs are re-powered. Do NOT set any of these to `off` again. Consequence:
+    running this script relights the downlights behind any gang that was off --
+    the coming_home cleanup step handles that on arrival; anyone running this
+    manually should expect those downlights to come on and switch them off
+    after. Note the corridor selects are cross-labelled: the entity named
+    corridor_down_1_power_on_behaviour belongs to the Corridor Down 2 device
+    and vice versa.
   mode: single
   sequence:
   - action: light.turn_on
