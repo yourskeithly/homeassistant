@@ -148,7 +148,7 @@
   description: Sole off-rule for the CT. Keith chose 4 min on 2026-08-01 knowing the
     trade-off -- the ceiling-mounted P2 still cannot see a motionless seated person,
     and the prior 8 days show ~half of visits will go dark mid-visit at this timeout
-    (a wave relights instantly from the ceiling mount). MT uses 25 min instead; see
+    (a wave relights instantly from the ceiling mount). MT uses 15 min instead; see
     that rule before copying this value anywhere.
   triggers:
   - trigger: state
@@ -590,7 +590,10 @@
 - id: '1781929421495'
   alias: BR3 - Spots on when motion + dark
   description: Turn on BR3 spots when motion + dark. House override timer only blocks
-    during day.
+    during day. Optical holdoff widened 10s -> 90s on 2026-08-03 (audit) - history
+    showed camera edges up to ~58s after a spot off, so 10s let the away backstop's
+    own offs relight the room in a 5-min flash cycle; the cost is no auto-relight
+    for 90s after any spot off, same trade as the LR replica's 45s.
   triggers:
   - trigger: state
     entity_id: binary_sensor.br3_camera_motion
@@ -633,7 +636,7 @@
       != ''on'' }}'
   - condition: template
     value_template: '{{ (now() - states.light.br3_spot_1.last_changed).total_seconds()
-      > 10 }}'
+      > 90 }}'
   - condition: template
     value_template: '{{ trigger.from_state is not none and (trigger.to_state.last_changed
       - trigger.from_state.last_changed).total_seconds() > 2 }}'
@@ -769,6 +772,11 @@
     - light.ct_down_2
     to: unavailable
     for: 00:05:00
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.entity_id not in [''light.mt_down_2'', ''light.mt_down_3'']
+      or (is_state(''light.mt_down_main_power'', ''on'') and is_state(''light.mt_down_shower_power'',
+      ''on'')) }}'
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
@@ -811,6 +819,11 @@
     on-automation with conditions intact (dark gate, ladder). Known residual - a
     camera false-positive in the empty flat runs the welcome and disarms away; if
     that shows up in the ledger, gate this on a second signal before trusting it.
+    2026-08-03 audit fix - the 45s strip-off holdoff (same guard as the camera
+    replica) now also gates this rule; without it the away backstop's own LR
+    light-offs read as motion and self-disarmed away (history shows 8 of 82 strip
+    offs produced a camera edge within 1s). Real arrivals pass trivially - the
+    strips have been off far longer than 45s.
   triggers:
   - trigger: state
     entity_id: binary_sensor.lr_camera_motion
@@ -820,6 +833,16 @@
     entity_id: input_boolean.house_away
     state: 'on'
     for: 00:05:00
+  - condition: template
+    value_template: >-
+      {{ ([states.light.lr_strip_rgb_mid, states.light.lr_strip_rgb_round,
+           states.light.lr_strip_console, states.light.pantry_strip_rgb]
+          | selectattr('state','eq','off')
+          | map(attribute='last_changed')
+          | map('as_timestamp')
+          | list
+          | max
+          | default(0)) < as_timestamp(now()) - 45 }}
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
@@ -1007,6 +1030,12 @@
   - condition: state
     entity_id: input_boolean.house_away
     state: 'on'
+  - condition: template
+    value_template: '{{ trigger.to_state.context.parent_id is none and trigger.to_state.context.user_id
+      is none }}'
+  - condition: template
+    value_template: '{{ trigger.entity_id not in [''light.mt_down_2'', ''light.mt_down_3'']
+      or states(''binary_sensor.mt_p2_occupancy'') != ''on'' }}'
   actions:
   - variables:
       ghost: '{{ trigger.entity_id }}'
@@ -1029,7 +1058,8 @@
     then:
     - if:
       - condition: template
-        value_template: '{{ gang != '''' }}'
+        value_template: '{{ gang != '''' and is_state(''input_boolean.house_away'',
+          ''on'') }}'
       then:
       - action: light.turn_off
         continue_on_error: true
@@ -1040,7 +1070,8 @@
         continue_on_timeout: true
       - if:
         - condition: template
-          value_template: '{{ is_state(ghost, ''on'') }}'
+          value_template: '{{ is_state(ghost, ''on'') and is_state(''input_boolean.house_away'',
+            ''on'') }}'
         then:
         - action: light.turn_on
           continue_on_error: true
@@ -1062,7 +1093,11 @@
             title: Ghost light - power cut
             message: '{{ ghost }} ghosted on twice while the house was empty. Its
               wall gang {{ gang }} is now off; coming home restores it automatically.'
-      else:
+    - if:
+      - condition: template
+        value_template: '{{ wait.completed and gang == '''' and is_state(''input_boolean.house_away'',
+          ''on'') }}'
+      then:
       - action: light.turn_off
         continue_on_error: true
         target:

@@ -229,12 +229,28 @@ coming_home:
     escalation cut while the house was empty is re-powered on arrival. The
     downlights' power_on_behaviour is deliberately ON (Keith 2026-08-03 - a
     physical gang flip must light the room for dumb-way use), so re-powering a
-    cut gang relights its downlights; the cleanup step after the LR welcome
-    waits for those bulbs to rejoin and switches them off. On a normal arrival
-    with nothing cut, the wait passes instantly and the turn-off is a no-op, so
-    the zip leg is not delayed.
+    cut gang relights its downlights. The cleanup step after the LR welcome runs
+    ONLY when one of the four mapped gangs (MT main/shower, MBR 2/3) was actually
+    off at the start of this script - audit fix 2026-08-03: the earlier
+    unconditional version waited on permanently-unavailable bulbs (mbr_down_1)
+    and blind-switched off all 7 suspects 90s into every arrival, killing lights
+    people had just turned on. Now a normal arrival (nothing cut) skips the
+    cleanup entirely and the zip leg is never delayed.
   mode: single
   sequence:
+  - variables:
+      cut_gangs: >-
+        {{ expand('light.mt_down_main_power', 'light.mt_down_shower_power',
+                  'light.mbr_down_2_power', 'light.mbr_down_3_power')
+           | selectattr('state', 'eq', 'off')
+           | map(attribute='entity_id') | list }}
+      cut_downs: >-
+        {{ {'light.mt_down_main_power': ['light.mt_down_2'],
+            'light.mt_down_shower_power': ['light.mt_down_3'],
+            'light.mbr_down_2_power': ['light.mbr_down_2'],
+            'light.mbr_down_3_power': ['light.mbr_down_3']}
+           | dictsort | selectattr('0', 'in', cut_gangs)
+           | map(attribute='1') | sum(start=[]) }}
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.house_away
@@ -248,24 +264,19 @@ coming_home:
       entity_id: automation.lr_strips_on_when_dark_motion
     data:
       skip_condition: false
-  - wait_template: >-
-      {{ expand('light.mt_down_2', 'light.mt_down_3', 'light.mbr_down_1',
-                'light.mbr_down_2', 'light.mbr_down_3', 'light.corridor_down_1',
-                'light.corridor_down_2')
-         | selectattr('state', 'eq', 'unavailable') | list | count == 0 }}
-    timeout: 00:01:30
-    continue_on_timeout: true
-  - action: light.turn_off
-    continue_on_error: true
-    target:
-      entity_id:
-      - light.mt_down_2
-      - light.mt_down_3
-      - light.mbr_down_1
-      - light.mbr_down_2
-      - light.mbr_down_3
-      - light.corridor_down_1
-      - light.corridor_down_2
+  - if:
+    - condition: template
+      value_template: '{{ cut_downs | count > 0 }}'
+    then:
+    - wait_template: >-
+        {{ expand(cut_downs)
+           | selectattr('state', 'eq', 'unavailable') | list | count == 0 }}
+      timeout: 00:01:30
+      continue_on_timeout: true
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: '{{ cut_downs }}'
   - action: script.zip_set_position
     data:
       zip: lr
