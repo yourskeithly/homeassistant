@@ -974,3 +974,102 @@
       - light.smart_dimmable_led_driver_2
       - light.aqara_led_light_strip_driver_5
   mode: single
+- id: '1786190000001'
+  alias: House - Away ghost light escalation (power cut)
+  description: Second line of defence behind the away sweep, added 2026-08-03 after
+    the ghost-downlight analysis (60 solo device-side turn-ons in 11 days on the
+    MT/MBR/corridor downlights). While House Away is on, a ghost-on gets an
+    immediate off command; if the SAME light ghosts on again within 30 min, its
+    feeding wall gang is cut so the ghost source can no longer relight it, and
+    script.restore_power (called by coming_home since today) re-powers everything
+    on arrival. The cut is self-verifying - only mt_down_2 has a history-confirmed
+    gang mapping, the rest rest on the walkaround names - so if the ghost still
+    reads 'on' 10 min after the cut, the gang is restored and Keith is notified
+    that the mapping is wrong. mbr_down_1 and both corridor downlights have no
+    identified gang (rename walkaround unfinished) and only get repeat off
+    commands. Requires power_on_behaviour 'off' on the cut lights so the restore
+    does not relight them - re-verified and re-set 2026-08-03; these selects have
+    drifted back to 'on' at least once before.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.mt_down_2
+    - light.mt_down_3
+    - light.mbr_down_1
+    - light.mbr_down_2
+    - light.mbr_down_3
+    - light.corridor_down_1
+    - light.corridor_down_2
+    to: 'on'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.house_away
+    state: 'on'
+  actions:
+  - variables:
+      ghost: '{{ trigger.entity_id }}'
+      gang: >-
+        {{ {'light.mt_down_2': 'light.mt_down_main_power',
+            'light.mt_down_3': 'light.mt_down_shower_power',
+            'light.mbr_down_2': 'light.mbr_down_2_power',
+            'light.mbr_down_3': 'light.mbr_down_3_power'}.get(trigger.entity_id, '') }}
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id: '{{ ghost }}'
+  - wait_template: '{{ is_state(ghost, ''on'') }}'
+    timeout: 00:30:00
+    continue_on_timeout: true
+  - if:
+    - condition: template
+      value_template: '{{ wait.completed and is_state(''input_boolean.house_away'',
+        ''on'') }}'
+    then:
+    - if:
+      - condition: template
+        value_template: '{{ gang != '''' }}'
+      then:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: '{{ gang }}'
+      - wait_template: '{{ states(ghost) in [''unavailable'', ''off''] }}'
+        timeout: 00:10:00
+        continue_on_timeout: true
+      - if:
+        - condition: template
+          value_template: '{{ is_state(ghost, ''on'') }}'
+        then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: '{{ gang }}'
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: '{{ ghost }}'
+        - action: notify.mobile_app_keith_s24_ultra
+          data:
+            title: Ghost light - gang mapping WRONG
+            message: '{{ ghost }} kept ghosting while away; cutting {{ gang }} did
+              not kill it, so that gang does not feed this light. Gang restored,
+              light switched off again. The wiring map needs fixing.'
+        else:
+        - action: notify.mobile_app_keith_s24_ultra
+          data:
+            title: Ghost light - power cut
+            message: '{{ ghost }} ghosted on twice while the house was empty. Its
+              wall gang {{ gang }} is now off; coming home restores it automatically.'
+      else:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: '{{ ghost }}'
+      - action: notify.mobile_app_keith_s24_ultra
+        data:
+          title: Ghost light - repeat offender
+          message: '{{ ghost }} ghosted on twice while the house was empty. No wall
+            gang is mapped for it yet (corridor/mbr_down_1 walkaround pending), so
+            it only got another off command.'
+  mode: parallel
+  max: 10
