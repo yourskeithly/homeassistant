@@ -41,3 +41,6 @@ SendMessage — do not let a stale brief ship.
 - Periodically (or when Keith asks for "the audits"): ha-reviewer cross-audits config
   vs REQUIREMENTS.md in both directions — requirements without working automations,
   automations without requirements.
+- If `automations.yaml`/`scripts.yaml` show uncommitted working-tree changes you didn't
+  make, or a session starts after days of inactivity: run ha-scribe in **Drift check**
+  mode (and ha-watchdog if state changes look unexplained) before building on top.
