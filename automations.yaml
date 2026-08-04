@@ -310,6 +310,7 @@
     for: 00:15:00
   actions:
   - action: light.turn_off
+    continue_on_error: true
     target:
       entity_id:
       - light.mt_led
@@ -770,7 +771,12 @@
     alert requires both gangs on) -- an alert now means a POWERED node dropped off;
     a wall-gang cut no longer pings, restore_power/coming_home re-powers it instead.
     mt_down_1 joined 2026-08-04 (M3 bridge) with its feed gang UNPROVEN, so the MT
-    branch also requires BOTH MT gangs on before alerting on any MT node.
+    branch also requires BOTH MT gangs on before alerting on any MT node. Reviewer
+    fix 2026-08-04 - the gangs must have been on for 5+ min, not just on now, or a
+    completed gang power-cycle (script.power_cycle_mt_downs cuts power for exactly
+    the trigger's 5-min for:) pings as a phantom drop-out right after re-power.
+    Side effect - last_changed resets on HA restart, so the alert is quiet for the
+    first 5 min after a restart (fail-quiet, accepted).
   triggers:
   - trigger: state
     entity_id:
@@ -785,14 +791,16 @@
   - condition: template
     value_template: >-
       {% if trigger.entity_id in ['light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3'] %}
-        {{ is_state('light.mt_down_main_power', 'on')
-           and is_state('light.mt_down_shower_power', 'on') }}
+        {% set gangs = ['light.mt_down_main_power', 'light.mt_down_shower_power'] %}
       {% elif trigger.entity_id in ['light.ct_down_1', 'light.ct_down_2'] %}
-        {{ is_state('light.ct_down_power_1', 'on')
-           and is_state('light.ct_down_power_2', 'on') }}
+        {% set gangs = ['light.ct_down_power_1', 'light.ct_down_power_2'] %}
       {% else %}
-        true
+        {% set gangs = [] %}
       {% endif %}
+      {{ expand(gangs)
+         | selectattr('state', 'eq', 'on')
+         | selectattr('last_changed', 'lt', now() - timedelta(minutes=5))
+         | list | count == (gangs | count) }}
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
