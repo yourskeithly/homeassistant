@@ -530,7 +530,8 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   evening).
 - **Behaviour:** One "leaving home" command shuts the house down for departure:
   it clears Movie Mode and the master-toilet override timer, switches off every named
-  room light, closes the living-room ziptrack, then marks the house away. Concretely:
+  room light (and, since 2026-08-04, the TV — REQ-HOUSE-016, implementation in
+  flight), closes the living-room ziptrack, then marks the house away. Concretely:
   `script.leaving_home` cancels `timer.mt_manual_override` (since 2026-08-04,
   REQ-HOUSE-012 — previously the house-wide timer; so nothing blocks the coming-home
   welcome) and arms `input_boolean.house_away` — which is what makes the LR G3 the
@@ -966,6 +967,45 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     pair stops alerting on plain wall-switch cuts? Design question for
     ha-analyst/Keith — recorded here, not decided.
 
+### REQ-HOUSE-016 — Leaving home also switches the TV off
+
+- **Stated:** 2026-08-04 (later the same evening as REQ-MT-003), Keith: "I added my
+  television to HA, can you add it to the leaving home automation, to turn it off?"
+- **Behaviour:** When Keith tells the house he is leaving, the television must
+  switch off along with the lights. Concretely: `script.leaving_home` (REQ-HOUSE-004)
+  gains a `media_player.turn_off` for `media_player.tv` (friendly name "TV",
+  device_class tv, supports TURN_OFF; a companion `remote.tv` also exists — not
+  used by this requirement). Scope is the leaving-home command ONLY: the TV is
+  deliberately NOT in the away 5-min lights-off backstop (REQ-HOUSE-008) and NOT
+  touched by `coming_home` — Keith asked for neither, and a TV that comes on while
+  away is out of scope by design for the same reason the fans and BR2 spots are
+  excluded from the away defences: away can be armed with kids asleep (or awake) at
+  home, and a kid's TV session must not be cut by a sweep.
+- **Why / trade-offs:** Completes the one-command departure shutdown — the TV was
+  the visible gap once it joined HA today. Accepted consequence of the narrow
+  scope: a TV switched on while the house is away (by a kid at home, or by itself)
+  stays on until someone deals with it — nothing sweeps it off.
+- **Delivered by:** implementation in flight this session — the ha-developer commit
+  had not landed when this entry was recorded; the Sync pass after that commit
+  verifies it. Expected touch point (UNVERIFIED until Sync):
+
+  | id / entity | alias | expected role |
+  |---|---|---|
+  | `script.leaving_home` | Leaving Home | gains `media_player.turn_off` on `media_player.tv` in the departure sequence |
+
+- **Status:** Partially delivered (2026-08-04 — `media_player.tv` live in HA,
+  verified off/controllable via API; the leaving_home change is in flight this
+  session; Sync pass to follow the implementing commit).
+- **Open questions:**
+  - A second, older entity `media_player.tv_65_oled` reads `unavailable` with zero
+    supported_features (live check 2026-08-04) — likely a stale/secondary
+    integration entry for the same set. It is NOT the entity being wired. Close-out:
+    Keith confirms whether to delete it or what it is for.
+  - Should the TV ever join the away backstop sweep or the coming-home routine?
+    Currently out of scope by design (kids-at-home reasoning above). Close-out:
+    Keith answers whether a TV found on while away should be swept off, or confirms
+    the current leave-it-alone scope as final.
+
 ---
 
 ## Traceability table
@@ -1008,7 +1048,9 @@ In flight (recorded 2026-08-04 evening, REQ-MT-003 — the register entry above)
 and `script.leaving_home` / `script.power_cycle_mt_downs` by an ha-developer commit
 later this session. The rows above deliberately reflect the PRE-change state; the
 post-commit Sync pass re-verifies them and adds REQ-MT-003 to the Serves column of
-whatever the commit actually touched.
+whatever the commit actually touched. Also in flight the same evening
+(REQ-HOUSE-016): `script.leaving_home` gains a TV off (`media_player.tv`) — same
+convention, verified at the same Sync pass.
 
 Agent-process deliveries (no HA config): REQ-HOUSE-015 is delivered by the
 ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`, ledger
