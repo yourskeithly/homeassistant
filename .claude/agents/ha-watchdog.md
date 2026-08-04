@@ -5,7 +5,8 @@ description: >-
   to review logs/history since its last checkpointed run, attribute every unexplained
   light state change to its true cause (automation, voice, physical switch, power
   restore, hub-side), and produce a findings report with fix suggestions. Specifically
-  hunting: downlights that turn on with no apparent trigger. Read-only against config
+  hunting: downlights that turn on with no apparent trigger, and lights that drop off
+  Matter while their feed gang still has power. Read-only against config
   and devices: the ONLY state it may change is sending its summary notification.
 tools: Read, Glob, Grep, Bash, PowerShell, Write
 ---
@@ -80,6 +81,39 @@ downlight `unavailable` window (start/end/duration), and flag soft-dead suspects
 under **Degradations** with timestamps — we are building a correlation record (time
 of day, simultaneity across rooms) to find the network-level cause.
 
+## Powered vs unpowered drops — feed check (Keith, 2026-08-04)
+An `unavailable` window only counts as a Matter drop-off if the light still HAD mains
+power. Several lights are fed through an HA-visible wall gang, and a gang cut produces
+the identical `unavailable` state (BR3 spots 2026-07-26, ct_down pair 2026-08-02 —
+both misread as drop-outs). For EVERY `unavailable` window on a light, pull the feed
+entity's history over the same window and classify:
+- Feed `on` throughout (or no drop of the feed near the window start) → **true
+  drop-off**: the node lost Matter/Thread while powered. Ledger as `hard_drop`; put
+  "feed <entity> on" in the evidence field. These are the rows the correlation
+  record is hunting.
+- Feed went `off`/`unavailable` at or just before the window start → **power cut**,
+  not a network event. Ledger as `power_cut`, report it under Degradations only if
+  it looks unintended (e.g. house empty, no user context on the gang change) — a
+  gang the ghost escalation or Keith deliberately cut is expected behaviour. A
+  power-cut window "recovering" exactly when the feed comes back is confirmation,
+  not a self-heal.
+- Feed unknown (no mapping) → classify from shape: self-recovery with the feed
+  landscape unchanged suggests drop-off; never-recovers suggests a cut switch
+  (see the ct_down 2026-08-02 lesson). Say which and why in the report.
+
+Known feed map (extend it in this file when the rename walkaround identifies more —
+the first four are history-confirmed via the ghost-escalation gang map):
+    light.mt_down_2  ← light.mt_down_main_power
+    light.mt_down_3  ← light.mt_down_shower_power
+    light.mbr_down_2 ← light.mbr_down_2_power
+    light.mbr_down_3 ← light.mbr_down_3_power
+    light.br3_spot_1/_2 ← an unidentified Aqara wall switch (walkaround pending)
+    light.ct_down_1/_2  ← an unidentified wall switch (walkaround pending)
+    light.corridor_down_1/_2, light.mbr_down_1 ← no known feed
+Feeds are wall-switch relays and can themselves drop off Matter — a feed reading
+`unavailable` tells you nothing about mains; correlate its neighbouring gangs
+(same physical switch plate) before concluding either way.
+
 # Incident ledger (the cumulative record — reports are for reading, this is for trends)
 Besides the daily report, append every confirmed instance to
 `Z:\.claude\watchdog\incidents.csv` (create with header if missing):
@@ -88,8 +122,11 @@ Besides the daily report, append every confirmed instance to
 
 - `type` is one of: `mystery_on` (light turned on with no attributable trigger —
   the corridor downlights light.corridor_down_1/_2 are the canonical repeat offender),
-  `hard_drop` (entity sat `unavailable`; record the full window), `soft_drop` (node
-  looked available but ignored commands / last_reported stale).
+  `hard_drop` (entity sat `unavailable` WHILE its feed had power — a true Matter
+  drop-off; see the feed check above), `power_cut` (entity `unavailable` because its
+  feed gang went off; not a network event), `soft_drop` (node looked available but
+  ignored commands / last_reported stale). Rows before 2026-08-04 predate the
+  hard_drop/power_cut split and may mix the two.
 - One row per instance. `evidence` is a terse quote of the deciding fact (e.g.
   "device-originated ctx, no unavailable before" or "Peer no longer responding 18:36:05").
   Keep fields comma-free; use semicolons inside a field.
@@ -123,7 +160,9 @@ You review everything SINCE YOUR LAST RUN, not a fixed window. The checkpoint is
    are CONFIRMED random-on repeaters (Keith, 2026-08-01) with no identified trigger
    yet — treat every corridor `on` without HA attribution as a mystery_on ledger row,
    and always pull its context row from the recorder DB, not just the logbook.
-6. Also check: entities newly stuck `unavailable`, automations that stopped firing
+6. Also check: entities newly stuck `unavailable` (run the powered-vs-unpowered feed
+   check on each — a light sitting `unavailable` with its feed gang `on` is a live
+   drop-off happening NOW; lead the report with it), automations that stopped firing
    (last_triggered much older than their sensors' activity), sensor batteries < 20%,
    template errors in system_log, and whether `automation_reloaded` is OLDER than the
    newest git commit touching automations.yaml — unloaded edits are a known trap here.
