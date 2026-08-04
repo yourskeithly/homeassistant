@@ -266,13 +266,13 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   partially on and the old all-off gate plus the LED-inflated lux read blocked every
   recovery); night LED rule 2026-08-02, Keith: "too bright at night" (commit
   `8350c51`).
-- **Behaviour:** Motion turns on the master toilet's LED and downlights (2/3;
-  Down 1 — bridged into HA 2026-08-04 after being Aqara-app-only — is joining this
-  rule per REQ-MT-003, implementation in flight) when
+- **Behaviour:** Motion turns on the master toilet's LED and all three downlights
+  (Down 1 — Aqara-app-only until it was bridged into HA 2026-08-04 — joined as a
+  full sibling the same day, REQ-MT-003, commit `97b3932`) when
   the room is dark — same shape as REQ-CT-001: motion + dark (lux below 50 OR any own
   light on) lights the room on the time-of-day ladder whenever at least one light is
   off; 23:00–06:00 the un-dimmable LED stays
-  off (downlights at 12% 2702 K are the night light) unless both downlights are
+  off (downlights at 12% 2702 K are the night light) unless all three downlights are
   unreachable. Additionally, during day hours (06:00–21:00) the rule stands down
   while `timer.mt_manual_override` is running (REQ-HOUSE-012 — a fail-open gate, so
   a broken timer never blocks relighting); at night motion always relights.
@@ -293,8 +293,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Stated:** 25 min on 2026-08-01 (commit `ad4b42d`, replacing a 2-min/10-min pair
   after eight days of history showed 80 wrongful turn-offs); cut to 15 min on
   2026-08-03 at Keith's request — "25 minutes seems really long" (commit `bf8fe74`).
-- **Behaviour:** All three master-toilet lights turn off after the motion sensor has
-  been quiet 15 minutes. Sole off-rule for the room. Carries the 5-min sweep (REQ-HOUSE-011) — the
+- **Behaviour:** All four master-toilet lights (the LED and all three downlights —
+  Down 1 since 2026-08-04, REQ-MT-003) turn off after the motion sensor has
+  been quiet 15 minutes. Sole off-rule for the room. The off action carries
+  `continue_on_error` (since 2026-08-04, reviewer fix D4, commit `ca3c6dd`) so one
+  unavailable downlight cannot abort the rest of the sweep. Carries the 5-min sweep (REQ-HOUSE-011) — the
   2026-08-03 14:57 ghost (a downlight turning itself on in an empty room) burned 3
   hours because an edge-triggered rule never catches a light that comes on with
   nobody there. The off carries automation context, so it never starts the override
@@ -348,33 +351,62 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   gang is off), and a repeatedly ghosting Down 1 while away only gets repeat offs
   until the feed is proven. Live read 2026-08-04: same "Smart Dimmable LED Driver"
   capabilities as down_2/3 (colour temp 2702–6535 K).
-- **Delivered by:** implementation in flight this session — the ha-developer commit
-  had not landed when this entry was recorded; the Sync pass after that commit
-  populates this table with verified ids/roles. Expected touch points (UNVERIFIED
-  until Sync):
+- **Delivered by:** commits `97b3932` (wiring) + `ca3c6dd` (reviewer fixes), both
+  2026-08-04, reviewer-audited and tester-verified the same evening (tester report:
+  `Z:\.claude\tester\2026-08-04-mt-down-1-wiring.md`). The as-built set is wider
+  than the touch points predicted at Record time — the reviewer caught three
+  omissions (coming_home, restore_power, and the override-timer starter), included
+  below:
 
-  | id / entity | alias | expected role |
+  | id / entity | alias | role |
   |---|---|---|
-  | `1781711024405` | MT - Lights on when dark + motion | add Down 1 to the ladder targets and the any-light-off gate |
-  | `1785902400002` | MT - Lights off after no motion 15 min | add Down 1 to the off set |
-  | `1785952800001` | House - Toilet downlight offline alert | watch Down 1; suppress unless BOTH MT gangs on (feed unproven) |
-  | `1786104000001` | House - Lights off backstop while away | add Down 1 to the sweep set |
-  | `1786190000001` | House - Away ghost light escalation (power cut) | watch Down 1, repeat-off tier only — no gang cut while feed unproven |
-  | `script.leaving_home` | Leaving Home | add Down 1 to the departure light cut |
-  | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | cycling both MT gangs already power-cycles Down 1 whichever gang feeds it; the end-dark cleanup must include Down 1 |
+  | `1781711024405` | MT - Lights on when dark + motion | Down 1 in the ladder targets, the any-light-on "dark" alternative, and the not-all-on gate; the LED night fallback now requires ALL THREE downs unreachable |
+  | `1785902400002` | MT - Lights off after no motion 15 min | Down 1 in the off set; the `light.turn_off` gained `continue_on_error: true` (reviewer D4 — one unavailable down must not abort the rest of the sweep) |
+  | `1785952800001` | House - Toilet downlight offline alert | watches Down 1 (fifth node); MT branch suppressed unless BOTH MT gangs on and stable 5+ min (feed unproven; reviewer D1 — see REQ-HOUSE-003) |
+  | `1786104000001` | House - Lights off backstop while away | Down 1 in the sweep set |
+  | `1786190000001` | House - Away ghost light escalation (power cut) | watches Down 1, repeat-off tier only — deliberately NOT in the gang map while the feed is unproven |
+  | `1786025520001` | MT - Start override timer on manual off (day only) | watches Down 1 for context-less daytime offs (REQ-HOUSE-012 — omitted from the Record-time prediction) |
+  | `script.leaving_home` | Leaving Home | Down 1 in the departure light cut |
+  | `script.coming_home` | Coming Home | pair-feeds-pair cleanup: Down 1 listed under BOTH MT gangs in `cut_downs`, so either cut gang's arrival cleanup also switches Down 1 off (omitted from the prediction) |
+  | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | cycling both gangs covers Down 1 whichever feeds it; the rejoin wait now requires all three downs back; end-dark cleanup includes Down 1 |
+  | `script.restore_power` | Restore Power | no gang change needed (both MT gangs already listed); description records `select.mt_down_1_power_on_behaviour` verified `on` 2026-08-04 (omitted from the prediction) |
 
-- **Status:** Partially delivered (2026-08-04 — the entity is bridged and live; the
-  automation wiring is in flight this session; Sync pass to follow the implementing
-  commit).
+- **Status:** Active (delivered 2026-08-04, commits `97b3932` + `ca3c6dd`; live
+  first-fire captured by the tester at 20:41:19 local — all four MT lights off in
+  4.2 s including Down 1; the override-timer starter correctly did NOT start on
+  those automation-context offs, and the vacancy-cancel fired the same instant).
+  Registry housekeeping the same day: friendly name renamed raw "MT_down_1" →
+  "Master Toilet Down 1" (entity_id unchanged, device renamed too — verified live),
+  and the device had NO area — assigned to `master_toilet` via the registry
+  (tester MEDIUM defect, closed same session; `area_entities` now returns all
+  three downs, so area-targeted calls can no longer miss Down 1).
 - **Open questions:**
-  - Which MT gang feeds Down 1 is unknown. Close-out: a controlled single-gang test
-    (or the resumed 2026-07-26 walkaround) proves the feed; then extend the
-    REQ-HOUSE-015 watchdog feed map, admit Down 1 to the ghost escalation's
-    gang-cut tier, and narrow its offline-alert suppression to the actual feed
-    gang.
-  - Friendly name is still the raw "MT_down_1" — rename to house convention
-    pending. Close-out: rename applied during the resumed switch/entity
-    walkaround.
+  - Which MT gang feeds Down 1 is still unknown. Close-out: the watchdog's PASSIVE
+    feed-proof protocol (brief commits `ff700ff`/`3c359fa`) — the first natural
+    single-gang event that takes exactly one proven down plus Down 1 unavailable
+    proves the feed; then extend the REQ-HOUSE-015 feed map, admit Down 1 to the
+    ghost escalation's gang-cut tier, and narrow the offline-alert suppression to
+    the actual feed gang. No deliberate gang test while the mapping is unproven.
+  - Down 1 spent weeks as an Aqara-app-only device and may carry leftover hub-side
+    rules; a hub-side OFF arrives context-less and would start the REQ-HOUSE-012
+    override timer in day hours, silently standing down MT motion lighting. The
+    watchdog runs a first-week watch on Down 1 for device-side ONs AND context-less
+    OFFs (reference fingerprint 2026-08-04 12:00:42Z, believed Keith's
+    bridging-session testing — recorded as a shape to watch, not an incident).
+    Close-out: the first week passes clean, or a hub-side rule is found and Keith
+    removes it in the Aqara app.
+  - Reviewer residual D3, accepted for now but Keith's call remains open: after a
+    mixed gang cut, the arrival cleanup (pair-feeds-pair) may switch Down 1 off
+    mid-visit if someone enters the MT within the ~90 s coming-home window — same
+    accepted class as the CT pair. Close-out: Keith confirms the acceptance is
+    final, or asks for a fix once the feed is proven (which removes the
+    pair-feeds-pair over-reach entirely).
+  - Not yet verified live (tester's pending-manual-checks list — close-out: each
+    ticked off on its next natural occurrence, backed by the watchdog first-week
+    watch): the on-rule ladder lighting Down 1 on the next walk-in; the away
+    backstop and ghost escalation acting on Down 1; the offline alert end-to-end;
+    `power_cycle_mt_downs` / `leaving_home` / `coming_home` end-to-end (including
+    the REQ-HOUSE-016 TV step) on the next real departure; the LED night fallback.
 
 ### REQ-BR3-001 — BR3 spots on motion when dark
 
@@ -483,6 +515,15 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   power-on behaviour is deliberately ON house-wide (REQ-HOUSE-010), running this
   relights downlights behind any gang that was off — `coming_home` cleans that up on
   arrival; anyone running it manually should expect it and switch them off after.
+  Since 2026-08-04 (commit `389fe7a`) the two Common Toilet feed gangs are in the
+  list: the 2026-08-03 07:51 CT blackout turned out to be a physical wall-plate
+  press cutting mains to both CT downlights via two anonymous H1 Pro gangs on the
+  same plate as the CT LED; they were renamed `light.ct_down_power_1`/`_2` (registry,
+  Common Toilet area) and added, so a plate press or an away ghost-cut no longer
+  strands the CT downs unavailable forever. The CT gang→down mapping is UNPROVEN
+  (both were re-powered together) — pair feeds pair: `coming_home`'s arrival cleanup
+  maps EITHER cut CT gang to BOTH CT downs (an extra off on an already-off down is
+  harmless).
 - **Why / trade-offs:** Family members cut gangs the dumb way; this is the one-shot
   recovery.
 - **Delivered by:**
@@ -500,29 +541,45 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
 - **Stated:** 2026-08-01 (commit `4ae3b9a`; drop-out clusters first confirmed
   2026-08-01).
-- **Behaviour:** If any of the four toilet downlights drops off the network for more
-  than five minutes, Keith's phone gets an alert. The watched devices are the four
-  Smart Dimmable LED Driver Matter nodes (MT down 2/3, CT down 1/2) — siblings
-  usually drop together. `mt_down_1` — bridged into HA 2026-08-04, previously
-  Aqara-app-only and unwatchable — is joining the watched set (REQ-MT-003, in
-  flight), with its alert suppressed unless BOTH MT gangs are on, because its feed
-  gang is unproven. MT alerts are suppressed while either MT feeding gang is
-  off, because a wall-switch cut looks identical but does not self-recover (the
-  2026-08-02 21:00 CT "drop-out" was Keith killing the wall switch — rule that out
-  before blaming Matter). Soft failures (node up but ignoring commands) don't show as
-  unavailable; the watchdog hunts those via system-log signatures instead. Since
-  2026-08-04 the watchdog's daily review classifies every `unavailable` window as a
-  powered drop-off vs a wall-switch power cut (REQ-HOUSE-015); this automation itself
-  still alerts on raw `unavailable` — only the MT pair is gang-suppressed.
+- **Behaviour:** If any of the five toilet downlights drops off the network for more
+  than five minutes while its power is known good, Keith's phone gets an alert. The
+  watched devices are the five Smart Dimmable LED Driver Matter nodes — MT down
+  1/2/3 (Down 1 since 2026-08-04, REQ-MT-003) and CT down 1/2 — siblings usually
+  drop together. Since the evening of 2026-08-04 the alert is power-aware for BOTH
+  toilets: an MT node alerts only when BOTH MT feeding gangs are on, and a CT node
+  only when both CT gangs (`ct_down_power_1`/`_2`, identified that day — commit
+  `389fe7a`) are on — so an alert now means a POWERED node dropped off Matter, and
+  a plain wall-switch cut no longer pings for either toilet (a cut looks identical
+  but never self-recovers — the 2026-08-02 21:00 CT "drop-out" was Keith killing
+  the wall switch; re-powering is `restore_power`/`coming_home`'s job, not a page).
+  Reviewer fix D1 (commit `ca3c6dd`, same evening): the gangs must have been on AND
+  stable for 5+ minutes, not merely on now — a completed manual gang power-cycle
+  (`script.power_cycle_mt_downs` cuts power for exactly the trigger's 5-min hold)
+  was otherwise producing up to three phantom offline pings right after re-power;
+  the CT branch had the same shape. Genuine powered drops still alert at 5 min.
+  Soft failures (node up but ignoring commands) don't show as
+  unavailable; the watchdog hunts those via system-log signatures instead, and its
+  daily review independently classifies every `unavailable` window as powered
+  drop-off vs power cut (REQ-HOUSE-015).
 - **Why / trade-offs:** Builds a correlation record of drop-out windows for the
-  Matter reliability investigation.
+  Matter reliability investigation, without paging on wall-switch cuts or on the
+  house's own remediation cycles. Accepted fail-quiet caveats, all documented in
+  the automation's own `description:`/review notes: (1) `last_changed` resets on an
+  HA restart, so the alert is quiet for the first 5 min after a restart; (2) a
+  missing gang entity suppresses the branch (the template's expand drops it —
+  fail-quiet, as before); (3) the alert has no periodic sweep, so a drop whose
+  5-min trigger timer is eaten by a reload never alerts; (4) a watched entity
+  missing from both branch lists would hit the fail-OPEN else-branch (empty gang
+  list passes) — unreachable today, noted in case the lists ever drift.
 - **Delivered by:**
 
   | id | alias | role |
   |---|---|---|
-  | `1785952800001` | House - Toilet downlight offline alert | the alert rule |
+  | `1785952800001` | House - Toilet downlight offline alert | the alert rule — five nodes, per-toilet gang-stability suppression |
 
-- **Status:** Active (verified enabled 2026-08-04).
+- **Status:** Active (verified enabled 2026-08-04; power-aware CT branch `389fe7a`,
+  Down 1 + both-gangs MT branch `97b3932`, 5-min stability window `ca3c6dd` — all
+  2026-08-04).
 
 ### REQ-HOUSE-004 — "Leaving home" command
 
@@ -530,8 +587,8 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   evening).
 - **Behaviour:** One "leaving home" command shuts the house down for departure:
   it clears Movie Mode and the master-toilet override timer, switches off every named
-  room light (and, since 2026-08-04, the TV — REQ-HOUSE-016, implementation in
-  flight), closes the living-room ziptrack, then marks the house away. Concretely:
+  room light (and, since 2026-08-04, the TV — REQ-HOUSE-016), closes the
+  living-room ziptrack, then marks the house away. Concretely:
   `script.leaving_home` cancels `timer.mt_manual_override` (since 2026-08-04,
   REQ-HOUSE-012 — previously the house-wide timer; so nothing blocks the coming-home
   welcome) and arms `input_boolean.house_away` — which is what makes the LR G3 the
@@ -577,7 +634,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   safe to run by voice any time, armed or not.
 - **Why / trade-offs:** Known residual risk, explicitly accepted for now: a camera
   false-positive in the empty flat runs the welcome and disarms away. If that shows
-  up in the ledger, gate the welcome on a second signal before trusting it.
+  up in the ledger, gate the welcome on a second signal before trusting it. A named
+  candidate source since 2026-08-04 (reviewer note at the REQ-HOUSE-016 TV wiring):
+  the TV is a persistent optical source in the camera's view, and a Samsung
+  self-wake flicker in the empty flat could false-fire the welcome and disarm away
+  — self-announcing via the welcome's phone ping, so accepted with no config
+  change.
 - **Delivered by:**
 
   | id / entity | alias | role |
@@ -682,9 +744,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   told the wiring map is wrong. `mbr_down_1` and both corridor downlights have no
   identified gang (2026-07-26 walkaround unfinished) and only get repeat off
   commands. `mt_down_1` (bridged into HA 2026-08-04, previously Aqara-app-only and
-  untouchable by this defence — REQ-MT-003, in flight) joins that repeat-off-only
-  tier: it is fed by ONE of the two MT gangs but which one is unproven, so it gets
-  no gang cut until the feed is proven. The whole rule stands down while `binary_sensor.house_activity` reads
+  untouchable by this defence — REQ-MT-003, wired the same day, commit `97b3932`)
+  joined that repeat-off-only
+  tier: it is fed by ONE of the two MT gangs but which one is unproven, so it is
+  deliberately NOT in the gang map and gets no gang cut until the feed is proven. The whole rule stands down while `binary_sensor.house_activity` reads
   motion — the PIR-only aggregate with a 10-min hold that Keith asked for as the
   robust someone-is-around signal (P2 PIRs; BR3 camera only when neither spot
   changed in 90 s; any BR2 device change as the kids' proxy, since BR2 has no
@@ -792,8 +855,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   room's. Concretely: any context-less daytime off of an MT light (wall switch or
   Keith's S100 panel; technically ANY off arriving with no automation parent context
   qualifies — which would include a hub-side Aqara rule if one ever appears, though
-  none exists today: Keith confirmed 2026-08-02 there are no MT Aqara-app rules, see
-  REQ-MT-001) starts `timer.mt_manual_override` for 1 hour. While it runs, ONLY the MT
+  none was known when built: Keith confirmed 2026-08-02 there are no MT Aqara-app
+  rules, see REQ-MT-001; since 2026-08-04 the newly bridged Down 1 could carry a
+  leftover hub-side rule, which the watchdog's first-week watch covers — see the
+  REQ-MT-003 open questions) starts `timer.mt_manual_override` for 1 hour. While it runs, ONLY the MT
   motion on-rule stands down; no other room is affected. The timer is cancelled early
   once the MT PIR has been clear for 15 minutes (visit over — matched to the MT
   off-rule's vacancy definition so the cancel never believes the room empty sooner
@@ -836,7 +901,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | id / entity | alias | role |
   |---|---|---|
   | `timer.mt_manual_override` | MT Manual Override | the 1 h timer (`configuration.yaml`, `restore: true` so an active suppression survives a restart) |
-  | `1786025520001` | MT - Start override timer on manual off (day only) | starter — watches all three MT lights for context-less daytime offs |
+  | `1786025520001` | MT - Start override timer on manual off (day only) | starter — watches all four MT lights (Down 1 since 2026-08-04, REQ-MT-003) for context-less daytime offs |
   | `1786300000001` | MT - Cancel override timer on vacancy | early cancel after 15-min PIR vacancy, /5 sweep |
   | `1781711024405` | MT - Lights on when dark + motion | the only automation that gates on the timer (fail-open `!= 'active'` OR night bypass) |
   | `script.leaving_home`, `script.coming_home` | Leaving Home / Coming Home | both cancel the timer so it can never block the welcome lights |
@@ -917,11 +982,16 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   review must check the wall switch that feeds each light. Concretely: on every
   `unavailable` window of a monitored light, the ha-watchdog agent pulls the feed
   gang's history over the same window using the known feed map
-  (`mt_down_2` ← `mt_down_main_power`, `mt_down_3` ← `mt_down_shower_power`,
-  `mbr_down_2`/`_3` ← their `*_power` gangs; the BR3 spots and `ct_down_1`/`_2` have
-  unidentified feeds pending the rename walkaround, and `mt_down_1` — bridged into
+  (`mt_down_2` ← `mt_down_main_power` — the only HISTORY-CONFIRMED mapping;
+  `mt_down_3` ← `mt_down_shower_power` and `mbr_down_2`/`_3` ← their `*_power`
+  gangs are walkaround-NAMED, not proven — provenance corrected 2026-08-04, commit
+  `3c359fa`; `ct_down_1`/`_2` ← the `ct_down_power_1`/`_2` PAIR, identified
+  2026-08-04 as pair-feeds-pair with which-feeds-which unproven, so a CT window is
+  checked against both gangs instead of classified by shape; the BR3 spots remain
+  unidentified pending the rename walkaround; and `mt_down_1` — bridged into
   HA 2026-08-04, REQ-MT-003 — is fed by ONE of the two MT gangs, which one unproven:
-  treat it as unknown-feed until proven) and classifies: feed `on`
+  the watchdog runs a passive feed-proof protocol, waiting for a natural
+  single-gang event to prove it) and classifies: feed `on`
   throughout → a true Matter drop-off, ledgered as `hard_drop` with the feed cited in
   the evidence field and counted in the drop-off correlation record; feed `off` at or
   just before the window start → ledgered as `power_cut`, NOT counted in the
@@ -952,20 +1022,22 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
   | component | role |
   |---|---|
-  | `Z:\.claude\agents\ha-watchdog.md` | agent brief — mandates the feed check on every `unavailable` window, carries the known feed map (to be extended as the walkaround identifies more) |
+  | `Z:\.claude\agents\ha-watchdog.md` | agent brief — mandates the feed check on every `unavailable` window, carries the known feed map (extended 2026-08-04, commits `ff700ff`/`3c359fa`: Down 1 as fifth LED-driver node with passive feed-proof protocol and first-week hub-side-rule watch; CT pair identified; provenance corrected). The brief's cascade check is its own requirement — REQ-HOUSE-017 |
   | `Z:\.claude\watchdog\incidents.csv` | incident ledger — gained the `power_cut` type alongside `hard_drop` (which is now powered-drop-off-only) |
 
-- **Status:** Active (2026-08-04; brief committed `d5c959d`).
+- **Status:** Active (2026-08-04; brief committed `d5c959d`, extended
+  `ff700ff`/`3c359fa`).
 - **Open questions:**
-  - The BR3 spots and CT downlights have unidentified feed gangs (2026-07-26 rename
-    walkaround unfinished), and `mt_down_1` (bridged 2026-08-04, REQ-MT-003) has an
-    unproven feed — one of the two MT gangs — so their windows can only be
-    classified by shape. Close-out: the walkaround identifies those gangs (and a
-    single-gang test proves Down 1's feed) and the feed map in the watchdog brief is
-    extended.
-  - Should the REQ-HOUSE-003 alert automation gain the same feed check, so the CT
-    pair stops alerting on plain wall-switch cuts? Design question for
-    ha-analyst/Keith — recorded here, not decided.
+  - The BR3 spots still have unidentified feed gangs (2026-07-26 rename walkaround
+    unfinished) — their windows can only be classified by shape; the CT pair's
+    which-feeds-which and `mt_down_1`'s feed (one of the two MT gangs) are
+    unproven. Close-out: the walkaround identifies the BR3 gangs, and the passive
+    feed-proof protocol (a natural single-gang event) settles the CT and Down 1
+    mappings; the feed map in the watchdog brief is extended each time.
+  - ~~Should the REQ-HOUSE-003 alert automation gain the same feed check, so the CT
+    pair stops alerting on plain wall-switch cuts?~~ CLOSED 2026-08-04 — delivered
+    by commit `389fe7a` (and hardened by `ca3c6dd`): the alert now requires both CT
+    gangs on and stable 5+ min before a CT node pings (see REQ-HOUSE-003).
 
 ### REQ-HOUSE-016 — Leaving home also switches the TV off
 
@@ -985,34 +1057,81 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   the visible gap once it joined HA today. Accepted consequence of the narrow
   scope: a TV switched on while the house is away (by a kid at home, or by itself)
   stays on until someone deals with it — nothing sweeps it off.
-- **Delivered by:** implementation in flight this session — the ha-developer commit
-  had not landed when this entry was recorded; the Sync pass after that commit
-  verifies it. Expected touch point (UNVERIFIED until Sync):
+- **Delivered by:** commit `3b603e2` (2026-08-04), exactly as predicted at Record
+  time; smoke-tested against the loaded config the same evening.
 
-  | id / entity | alias | expected role |
+  | id / entity | alias | role |
   |---|---|---|
-  | `script.leaving_home` | Leaving Home | gains `media_player.turn_off` on `media_player.tv` in the departure sequence |
+  | `script.leaving_home` | Leaving Home | `media_player.turn_off` on `media_player.tv` as its own step after the light sweep (media_player cannot ride the `light.turn_off` target list), with `continue_on_error` so a sulky TV never blocks closing the zip or arming House Away |
 
-- **Status:** Partially delivered (2026-08-04 — `media_player.tv` live in HA,
-  verified off/controllable via API; the leaving_home change is in flight this
-  session; Sync pass to follow the implementing commit).
+- **Status:** Active (delivered 2026-08-04, commit `3b603e2`; config loaded and
+  smoke-tested — the full step has not yet run in a real departure, see the
+  pending-checks note under REQ-MT-003).
+- **Why (addendum, reviewer note 2026-08-04):** the TV is a new persistent optical
+  source in the living-room camera's view — a Samsung self-wake flicker in the
+  empty flat could false-fire the coming-home welcome and disarm away
+  (REQ-HOUSE-005). Self-announcing via the welcome's phone ping; accepted, no
+  config change.
 - **Open questions:**
-  - A second, older entity `media_player.tv_65_oled` reads `unavailable` with zero
-    supported_features (live check 2026-08-04) — likely a stale/secondary
-    integration entry for the same set. It is NOT the entity being wired. Close-out:
-    Keith confirms whether to delete it or what it is for.
+  - A second, older entity `media_player.tv_65_oled` ("TV 65\" OLED", a stale
+    dlna_dmr twin of the same set) reads `unavailable` with zero
+    supported_features (live checks 2026-08-04). It is NOT wired anywhere and was
+    deliberately left untouched. Close-out: Keith confirms whether to delete it or
+    what it is for.
   - Should the TV ever join the away backstop sweep or the coming-home routine?
     Currently out of scope by design (kids-at-home reasoning above). Close-out:
     Keith answers whether a TV found on while away should be swept off, or confirms
     the current leave-it-alone scope as final.
+  - Tester observation (2026-08-04): the samsungtv integration reported the TV
+    `off` continuously from 20:32 local on its first day — state reliability is
+    unproven. Close-out: verify the entity tracks real on/off across a few days of
+    normal use before ANY automation conditions on `media_player.tv` state (turning
+    it off blind, as leaving_home does, is safe either way).
+
+### REQ-HOUSE-017 — Watchdog reports rooms left motion-blind when a gang cut orphans battery sensors (stub — wording awaiting Keith)
+
+- **Stated:** 2026-08-04 — NOT stated by Keith directly; inferred from the trigger
+  incident and recorded by the Sync pass because the change (commit `288209e`) had
+  no covering requirement. Trigger incident: when the CT wall plate was cut at
+  07:51 on 2026-08-04, the CT motion sensor — a battery device that routes its
+  radio traffic through the mains-powered downlight drivers, which double as
+  Thread ROUTERS — was orphaned and sat `unavailable` for 12 hours; CT motion
+  lighting was silently dead the whole time (the P2 re-associated ~5 min after the
+  first driver rejoined).
+- **Behaviour:** Cutting a wall gang can knock out more than the lights behind it —
+  the room's battery sensors can lose their radio route and die with it, leaving
+  the room's motion automations silently blind; the daily watchdog review must
+  catch and report that. Concretely: for every `power_cut` or `hard_drop` window on
+  a downlight driver, the watchdog also sweeps the SAME ROOM's battery sensors
+  (`binary_sensor.*_occupancy`, `sensor.*_illuminance`, etc.) for overlapping
+  `unavailable` windows, and reports the room's motion automations as blind for
+  that period — a dead-PIR window is data loss, not "no activity".
+- **Why / trade-offs:** Without the cascade check, a motion-blind window reads as a
+  quiet room — the off-rules' sensor-quiet conditions and the ghost defences all
+  trust sensors that may simply be dead. Reporting-only for now: no automation
+  reacts to a blind window.
+- **Delivered by:** an AGENT PROCESS, not an HA automation (commit `288209e`,
+  2026-08-04, pre-dating this Sync — flagged then as never synced).
+
+  | component | role |
+  |---|---|
+  | `Z:\.claude\agents\ha-watchdog.md` | agent brief — cascade check section: per power_cut/hard_drop window, sweep same-room battery sensors and report motion-blind windows |
+
+- **Status:** Active (2026-08-04; stub pending Keith's confirmation of the wording).
+- **Open questions:**
+  - Stub entry added by the Sync pass without a direct Keith statement — Keith to
+    confirm (or reword) that this is a standing requirement: "when a power cut
+    takes out a room's sensors, I want to be told the room was blind." Close-out:
+    Keith confirms or amends; the stub marker leaves the heading.
 
 ---
 
 ## Traceability table
 
-All 20 automations verified **enabled** against the live system on 2026-08-04 (after
-the override-timer redesign, commits `d4ea15a`/`b36365c`, and the cross-audit fixes,
-commit `56d12a2`). Entity_ids are frozen legacy slugs —
+All 20 automations verified **enabled** against the live system on 2026-08-04
+(re-swept at the evening Sync pass, after the MT Down 1 wiring and TV commits
+`97b3932`/`ca3c6dd`/`3b603e2` — the only non-`on` automation entities are the two
+known registry leftovers below). Entity_ids are frozen legacy slugs —
 several no longer match the alias (e.g. `automation.br3_spots_on_when_motion_test`
 is the live BR3 on-rule). Key on the YAML `id:`.
 
@@ -1023,8 +1142,8 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 | `1781705644338` | Study - Strips off when room gets bright | yes | REQ-STUDY-001 |
 | `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001 |
 | `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011 |
-| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-HOUSE-012 |
-| `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-HOUSE-011 |
+| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-012 |
+| `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011 |
 | `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-014 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
@@ -1032,29 +1151,19 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 | `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
 | `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
-| `1786025520001` | MT - Start override timer on manual off (day only) | yes | REQ-HOUSE-012 |
+| `1786025520001` | MT - Start override timer on manual off (day only) | yes | REQ-HOUSE-012, REQ-MT-003 (watches Down 1) |
 | `1786300000001` | MT - Cancel override timer on vacancy | yes | REQ-HOUSE-012 |
-| `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003 (raw-`unavailable` alert, no CT feed check — see REQ-HOUSE-015) |
+| `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003, REQ-MT-003 (five nodes; power-aware both toilets, gangs on + stable 5 min, since 2026-08-04 — `389fe7a`/`97b3932`/`ca3c6dd`) |
 | `1786026600001` | House - Coming home welcome (LR camera) | yes | REQ-HOUSE-005 |
-| `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008 |
-| `1786190000001` | House - Away ghost light escalation (power cut) | yes | REQ-HOUSE-009 |
+| `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008, REQ-MT-003 |
+| `1786190000001` | House - Away ghost light escalation (power cut) | yes | REQ-HOUSE-009, REQ-MT-003 (Down 1 repeat-off tier) |
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
 
-In flight (recorded 2026-08-04 evening, REQ-MT-003 — the register entry above):
-`light.mt_down_1` was bridged into HA today and is being wired into ids
-`1781711024405`, `1785902400002`, `1785952800001`, `1786104000001`, `1786190000001`
-and `script.leaving_home` / `script.power_cycle_mt_downs` by an ha-developer commit
-later this session. The rows above deliberately reflect the PRE-change state; the
-post-commit Sync pass re-verifies them and adds REQ-MT-003 to the Serves column of
-whatever the commit actually touched. Also in flight the same evening
-(REQ-HOUSE-016): `script.leaving_home` gains a TV off (`media_player.tv`) — same
-convention, verified at the same Sync pass.
-
-Agent-process deliveries (no HA config): REQ-HOUSE-015 is delivered by the
-ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`, ledger
-`Z:\.claude\watchdog\incidents.csv`), not by any automation above.
+Agent-process deliveries (no HA config): REQ-HOUSE-015 and REQ-HOUSE-017 are
+delivered by the ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`,
+ledger `Z:\.claude\watchdog\incidents.csv`), not by any automation above.
 
 ### Retired automations
 
@@ -1076,11 +1185,11 @@ hunting for live automations that no longer exist.
 
 | Entity | Alias | Serves |
 |---|---|---|
-| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-012 (cancels MT timer) |
-| `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup), REQ-HOUSE-012 (cancels MT timer) |
+| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-012 (cancels MT timer), REQ-MT-003 (Down 1 in the cut), REQ-HOUSE-016 (TV off) |
+| `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup), REQ-HOUSE-012 (cancels MT timer), REQ-MT-003 (pair-feeds-pair Down 1 cleanup) |
 | `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004 |
-| `script.restore_power` | Restore Power | REQ-HOUSE-002, REQ-HOUSE-009, REQ-HOUSE-010 |
-| `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009 |
+| `script.restore_power` | Restore Power | REQ-HOUSE-002 (incl. CT gangs since `389fe7a`), REQ-HOUSE-009, REQ-HOUSE-010, REQ-MT-003 |
+| `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009, REQ-MT-003 (all-three-downs rejoin wait) |
 | `script.power_cycle_mbr_downs` | Power Cycle MBR Downlights | REQ-HOUSE-009 |
 | `script.zip_set_position` | Zip Set Position | REQ-HOUSE-007 |
 | `script.lr_zip_open` / `lr_zip_close` / `lr_zip_pause` | LR Zip Open/Close/Pause | REQ-HOUSE-007 |
