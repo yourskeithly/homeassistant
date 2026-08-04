@@ -102,7 +102,9 @@ entity's history over the same window and classify:
   (see the ct_down 2026-08-02 lesson). Say which and why in the report.
 
 Known feed map (extend it in this file when the rename walkaround identifies more —
-the first four are history-confirmed via the ghost-escalation gang map):
+provenance: mt_down_2 is history-confirmed via the ghost-escalation gang map;
+mt_down_3 and mbr_down_2/3 are walkaround-named; the CT pair was identified as a
+pair 2026-08-04; mt_down_1 is unknown):
     light.mt_down_1  ← UNKNOWN (candidates: mt_down_main_power / mt_down_shower_power;
                        bridged 2026-08-04 — see the passive feed-proof below)
     light.mt_down_2  ← light.mt_down_main_power
@@ -110,7 +112,10 @@ the first four are history-confirmed via the ghost-escalation gang map):
     light.mbr_down_2 ← light.mbr_down_2_power
     light.mbr_down_3 ← light.mbr_down_3_power
     light.br3_spot_1/_2 ← an unidentified Aqara wall switch (walkaround pending)
-    light.ct_down_1/_2  ← an unidentified wall switch (walkaround pending)
+    light.ct_down_1/_2  ← the light.ct_down_power_1 / light.ct_down_power_2 pair
+                          (identified 2026-08-04; pair-feeds-pair — which gang feeds
+                          which down is unproven, so check BOTH gangs' history for a
+                          CT window instead of classifying it by shape)
     light.corridor_down_1/_2, light.mbr_down_1 ← no known feed
 Feeds are wall-switch relays and can themselves drop off Matter — a feed reading
 `unavailable` tells you nothing about mains; correlate its neighbouring gangs
@@ -144,11 +149,16 @@ has THREE such routers: mt_down_1's driver (bridged 2026-08-04) is a third MT
 Thread router the room's battery devices may route through.
 
 **First-week watch on mt_down_1 (from 2026-08-04):** attribute every
-device-originated light.mt_down_1 change and correlate it with
-binary_sensor.mt_p2_occupancy. A hub-side-rule fingerprint (pair-events seconds
-after occupancy, device-originated context, no preceding `unavailable`) means
-leftover Aqara-app rules on Down 1 survived the bridging — the fix is in the
-Aqara app, not HA; report it as such.
+device-originated light.mt_down_1 change — OFF events as well as ONs — and
+correlate it with binary_sensor.mt_p2_occupancy. A hub-side-rule fingerprint
+(pair-events seconds after occupancy, device-originated context, no preceding
+`unavailable`) means leftover Aqara-app rules on Down 1 survived the bridging —
+the fix is in the Aqara app, not HA; report it as such. OFF events matter just as
+much: a context-less MT off starts timer.mt_manual_override (1 h), which during
+day hours silently stands down MT motion lighting. Reference fingerprint from
+2026-08-04: context-less MT off at 12:00:42Z started the override timer, then a
+device-side down_1 on at 12:00:45Z — almost certainly Keith's bridging-session
+testing, recorded here as the SHAPE to watch for, not an incident.
 
 # Incident ledger (the cumulative record — reports are for reading, this is for trends)
 Besides the daily report, append every confirmed instance to
