@@ -230,27 +230,33 @@ coming_home:
     downlights' power_on_behaviour is deliberately ON (Keith 2026-08-03 - a
     physical gang flip must light the room for dumb-way use), so re-powering a
     cut gang relights its downlights. The cleanup step after the LR welcome runs
-    ONLY when one of the four mapped gangs (MT main/shower, MBR 2/3) was actually
+    ONLY when one of the six mapped gangs (MT main/shower, MBR 2/3, CT power 1/2
+    - added 2026-08-04) was actually
     off at the start of this script - audit fix 2026-08-03: the earlier
     unconditional version waited on permanently-unavailable bulbs (mbr_down_1)
     and blind-switched off all 7 suspects 90s into every arrival, killing lights
     people had just turned on. Now a normal arrival (nothing cut) skips the
-    cleanup entirely and the zip leg is never delayed.
+    cleanup entirely and the zip leg is never delayed. The CT gang->down mapping
+    is unproven (pair feeds pair), so EITHER cut CT gang maps to BOTH ct_down_1
+    and ct_down_2 for cleanup - switching off an already-off down is harmless.
   mode: single
   sequence:
   - variables:
       cut_gangs: >-
         {{ expand('light.mt_down_main_power', 'light.mt_down_shower_power',
-                  'light.mbr_down_2_power', 'light.mbr_down_3_power')
+                  'light.mbr_down_2_power', 'light.mbr_down_3_power',
+                  'light.ct_down_power_1', 'light.ct_down_power_2')
            | selectattr('state', 'eq', 'off')
            | map(attribute='entity_id') | list }}
       cut_downs: >-
         {{ {'light.mt_down_main_power': ['light.mt_down_2'],
             'light.mt_down_shower_power': ['light.mt_down_3'],
             'light.mbr_down_2_power': ['light.mbr_down_2'],
-            'light.mbr_down_3_power': ['light.mbr_down_3']}
+            'light.mbr_down_3_power': ['light.mbr_down_3'],
+            'light.ct_down_power_1': ['light.ct_down_1', 'light.ct_down_2'],
+            'light.ct_down_power_2': ['light.ct_down_1', 'light.ct_down_2']}
            | dictsort | selectattr('0', 'in', cut_gangs)
-           | map(attribute='1') | sum(start=[]) }}
+           | map(attribute='1') | sum(start=[]) | unique | list }}
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.house_away
@@ -441,6 +447,14 @@ restore_power:
     after. Note the corridor selects are cross-labelled: the entity named
     corridor_down_1_power_on_behaviour belongs to the Corridor Down 2 device
     and vice versa.
+
+    The Common Toilet gangs (ct_down_power_1/2, formerly
+    aqara_wall_switch_h1_pro_6/7 on the CT wall plate that also carries ct_led)
+    were identified and added 2026-08-04 after a 2026-08-03 07:51 physical
+    plate press cut mains to ct_down_1/2. Which gang feeds which down is
+    UNPROVEN -- both were re-powered together -- so treat the pair as jointly
+    feeding the pair; do not power-cycle one gang to find out without checking
+    both downs are safe to drop.
   mode: single
   sequence:
   - action: light.turn_on
@@ -451,6 +465,8 @@ restore_power:
       - light.mt_down_shower_power
       - light.mbr_down_2_power
       - light.mbr_down_3_power
+      - light.ct_down_power_1
+      - light.ct_down_power_2
       - light.study_fan_power
       - light.study_skylight_power
       - light.study_desk_strip_power

@@ -753,9 +753,11 @@
     1/2) drop off the network in clusters and self-recover (first confirmed 2026-08-01).
     Ping the phone when one sits unavailable 5+ min so we build a correlation record
     of drop-out windows. Soft failures (node up but ignoring commands) don't show as
-    unavailable -- the watchdog hunts those via system_log signatures instead. A wall
-    switch cut looks identical but does NOT self-recover -- the 2026-08-02 21:00 CT
-    "drop-out" was Keith killing the wall switch; rule that out before blaming Matter.
+    unavailable -- the watchdog hunts those via system_log signatures instead. Power-aware
+    for BOTH toilets since 2026-08-04 (CT gangs identified as ct_down_power_1/2 that
+    evening; the CT gang->down mapping is unproven, pair feeds pair, so a CT alert
+    requires both gangs on) -- an alert now means a POWERED node dropped off; a
+    wall-gang cut no longer pings, restore_power/coming_home re-powers it instead.
   triggers:
   - trigger: state
     entity_id:
@@ -767,9 +769,16 @@
     for: 00:05:00
   conditions:
   - condition: template
-    value_template: '{{ trigger.entity_id not in [''light.mt_down_2'', ''light.mt_down_3'']
-      or (is_state(''light.mt_down_main_power'', ''on'') and is_state(''light.mt_down_shower_power'',
-      ''on'')) }}'
+    value_template: >-
+      {% if trigger.entity_id in ['light.mt_down_2', 'light.mt_down_3'] %}
+        {{ is_state('light.mt_down_main_power', 'on')
+           and is_state('light.mt_down_shower_power', 'on') }}
+      {% elif trigger.entity_id in ['light.ct_down_1', 'light.ct_down_2'] %}
+        {{ is_state('light.ct_down_power_1', 'on')
+           and is_state('light.ct_down_power_2', 'on') }}
+      {% else %}
+        true
+      {% endif %}
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
