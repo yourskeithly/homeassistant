@@ -347,7 +347,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     guards instead. Keith to confirm BR3 is a standing exception (like the LR
     replica) or whether a PIR should be added so the principle can hold.
   - Known trap: the BR3 spots report `unavailable` (not `off`) when their feeding
-    Aqara wall switch is off, which silently blocks this automation.
+    Aqara wall switch is off, which silently blocks this automation. (Since
+    2026-08-04 the watchdog classifies such windows — REQ-HOUSE-015 — but the feed
+    gang is still unidentified and the automation still blocks silently.)
 
 ### REQ-BR3-002 — BR3 spots off after 5 minutes empty
 
@@ -439,7 +441,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   off, because a wall-switch cut looks identical but does not self-recover (the
   2026-08-02 21:00 CT "drop-out" was Keith killing the wall switch — rule that out
   before blaming Matter). Soft failures (node up but ignoring commands) don't show as
-  unavailable; the watchdog hunts those via system-log signatures instead.
+  unavailable; the watchdog hunts those via system-log signatures instead. Since
+  2026-08-04 the watchdog's daily review classifies every `unavailable` window as a
+  powered drop-off vs a wall-switch power cut (REQ-HOUSE-015); this automation itself
+  still alerts on raw `unavailable` — only the MT pair is gang-suppressed.
 - **Why / trade-offs:** Builds a correlation record of drop-out windows for the
   Matter reliability investigation.
 - **Delivered by:**
@@ -826,6 +831,63 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   confirmed the kitchen conditions are gone and both kitchen automations enabled).
   Supersedes the shared-space scope of REQ-HOUSE-013.
 
+### REQ-HOUSE-015 — Watchdog must distinguish powered Matter drop-offs from wall-switch power cuts
+
+- **Stated:** 2026-08-04, Keith (verbatim): "can you get the watchdog to start
+  monitoring the lights that's get dropped off? ie, you know that their power is on,
+  but they get dropped off in Matter?"
+- **Behaviour:** The house's daily watchdog review must tell apart a light that has
+  fallen off the wireless network while its power is still on from a light that has
+  simply had its power cut at the wall — the system shows both the same way, so the
+  review must check the wall switch that feeds each light. Concretely: on every
+  `unavailable` window of a monitored light, the ha-watchdog agent pulls the feed
+  gang's history over the same window using the known feed map
+  (`mt_down_2` ← `mt_down_main_power`, `mt_down_3` ← `mt_down_shower_power`,
+  `mbr_down_2`/`_3` ← their `*_power` gangs; the BR3 spots and `ct_down_1`/`_2` have
+  unidentified feeds pending the rename walkaround) and classifies: feed `on`
+  throughout → a true Matter drop-off, ledgered as `hard_drop` with the feed cited in
+  the evidence field and counted in the drop-off correlation record; feed `off` at or
+  just before the window start → ledgered as `power_cut`, NOT counted in the
+  correlation record; feed unknown → classified from window shape (self-recovery
+  suggests drop-off, never-recovers suggests a cut switch), stating which and why. A
+  feed gang reading `unavailable` proves nothing about mains — the feeds are
+  wall-switch relays that can themselves drop off Matter; sibling gangs on the same
+  switch plate are correlated before concluding. Acceptance: a watchdog run over a
+  window containing an `unavailable` light whose feed gang was `on` reports it as a
+  true Matter drop-off (`hard_drop`, feed cited); the same window shape with the feed
+  gang `off` is reported as `power_cut` and stays out of the drop-off correlation
+  record. `hard_drop` now means powered drop-off ONLY; ledger rows before 2026-08-04
+  predate the split and may mix the two.
+- **Why / trade-offs:** The two states are indistinguishable in HA (`unavailable`
+  either way), and both prior incidents were misclassified because of it: the BR3
+  spots (2026-07-26) and `ct_down_1`/`ct_down_2` (2026-08-02) were read as network
+  drop-outs when their feeding wall switches had been cut. The distinction matters
+  because the responses differ: a powered drop-off is a Thread/Matter network health
+  problem (exactly what the correlation record is hunting), while an unpowered one is
+  a wall-switch cut that never self-recovers and needs the switch re-powered, not
+  network diagnosis.
+- **Delivered by:** an AGENT PROCESS (the ha-watchdog daily sweep), not an HA
+  automation — no HA config changed (commit `d5c959d`, 2026-08-04, agent brief only).
+  Note: the existing "House - Toilet downlight offline alert" automation
+  (`1785952800001`, REQ-HOUSE-003) still alerts on raw `unavailable` without this
+  feed check — only its MT alerts are gang-suppressed; the CT pair alerts even on a
+  plain wall-switch cut.
+
+  | component | role |
+  |---|---|
+  | `Z:\.claude\agents\ha-watchdog.md` | agent brief — mandates the feed check on every `unavailable` window, carries the known feed map (to be extended as the walkaround identifies more) |
+  | `Z:\.claude\watchdog\incidents.csv` | incident ledger — gained the `power_cut` type alongside `hard_drop` (which is now powered-drop-off-only) |
+
+- **Status:** Active (2026-08-04; brief committed `d5c959d`).
+- **Open questions:**
+  - The BR3 spots and CT downlights have unidentified feed gangs (2026-07-26 rename
+    walkaround unfinished), so their windows can only be classified by shape.
+    Close-out: the walkaround identifies those gangs and the feed map in the watchdog
+    brief is extended.
+  - Should the REQ-HOUSE-003 alert automation gain the same feed check, so the CT
+    pair stops alerting on plain wall-switch cuts? Design question for
+    ha-analyst/Keith — recorded here, not decided.
+
 ---
 
 ## Traceability table
@@ -854,13 +916,17 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 | `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
 | `1786025520001` | MT - Start override timer on manual off (day only) | yes | REQ-HOUSE-012 |
 | `1786300000001` | MT - Cancel override timer on vacancy | yes | REQ-HOUSE-012 |
-| `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003 |
+| `1785952800001` | House - Toilet downlight offline alert | yes | REQ-HOUSE-003 (raw-`unavailable` alert, no CT feed check — see REQ-HOUSE-015) |
 | `1786026600001` | House - Coming home welcome (LR camera) | yes | REQ-HOUSE-005 |
 | `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008 |
 | `1786190000001` | House - Away ghost light escalation (power cut) | yes | REQ-HOUSE-009 |
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
+
+Agent-process deliveries (no HA config): REQ-HOUSE-015 is delivered by the
+ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`, ledger
+`Z:\.claude\watchdog\incidents.csv`), not by any automation above.
 
 ### Retired automations
 
