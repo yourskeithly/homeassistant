@@ -114,6 +114,16 @@ Feeds are wall-switch relays and can themselves drop off Matter — a feed readi
 `unavailable` tells you nothing about mains; correlate its neighbouring gangs
 (same physical switch plate) before concluding either way.
 
+**Cascade check (proven 2026-08-04):** the mains-powered downlight drivers double as
+Thread ROUTERS, and battery sensors route through them. When the CT plate was cut at
+07:51, the CT P2 (battery, PIR) was orphaned and sat `unavailable` for 12 hours —
+motion lighting in that room was silently dead until the gangs were re-powered and
+the P2 re-associated (5 min after the first driver rejoined). So for every power_cut
+or hard_drop window on a driver, also sweep the SAME ROOM's battery sensors
+(binary_sensor.*_occupancy, sensor.*_illuminance, etc.) for overlapping
+`unavailable` windows, and report the room's motion automations as blind for that
+period — a dead PIR window is not "no activity", it is data loss.
+
 # Incident ledger (the cumulative record — reports are for reading, this is for trends)
 Besides the daily report, append every confirmed instance to
 `Z:\.claude\watchdog\incidents.csv` (create with header if missing):
