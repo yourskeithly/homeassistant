@@ -157,7 +157,11 @@ leaving_home:
     as the coming-home trigger. Leave the flat within 5 minutes of running this:
     the welcome automation ignores the camera for the first 5 minutes of away
     so your own exit through the LR doesn't bounce the lights back on. Also
-    closes the LR ziptrack (Keith 2026-08-02); coming_home reopens it.
+    closes the LR ziptrack (Keith 2026-08-02); coming_home reopens it. Since
+    2026-08-04 it also switches off the TV (media_player.tv, Keith) - the TV
+    is deliberately NOT in the away ghost-light backstop sweep (kids can be
+    home watching it while away is armed) and coming_home does not switch it
+    back on.
 
     Deliberately NOT touched: the *_power wall gangs (cutting them makes smart
     devices unavailable), every unrenamed aqara_wall_switch_h1_pro_* gang (the
@@ -209,6 +213,10 @@ leaving_home:
       - light.smart_dimmable_led_driver
       - light.smart_dimmable_led_driver_2
       - light.aqara_led_light_strip_driver_5
+  - action: media_player.turn_off
+    continue_on_error: true
+    target:
+      entity_id: media_player.tv
   - action: script.lr_zip_close
   - action: input_boolean.turn_on
     target:
