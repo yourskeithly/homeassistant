@@ -266,7 +266,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   partially on and the old all-off gate plus the LED-inflated lux read blocked every
   recovery); night LED rule 2026-08-02, Keith: "too bright at night" (commit
   `8350c51`).
-- **Behaviour:** Motion turns on the master toilet's LED and downlights (2/3) when
+- **Behaviour:** Motion turns on the master toilet's LED and downlights (2/3;
+  Down 1 — bridged into HA 2026-08-04 after being Aqara-app-only — is joining this
+  rule per REQ-MT-003, implementation in flight) when
   the room is dark — same shape as REQ-CT-001: motion + dark (lux below 50 OR any own
   light on) lights the room on the time-of-day ladder whenever at least one light is
   off; 23:00–06:00 the un-dimmable LED stays
@@ -309,6 +311,70 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `1785902400002` | MT - Lights off after no motion 15 min | sole off-rule + sweep |
 
 - **Status:** Active (verified enabled 2026-08-04).
+
+### REQ-MT-003 — MT Down 1 (newly bridged) joins every master-toilet automation and defence
+
+- **Stated:** 2026-08-04 (evening), Keith: "MT_Down_1 has just been added. Please add
+  it to the master toilet automations, and do all the reviews, audit and
+  documentation required."
+- **Behaviour:** The master toilet's third downlight, connected to the smart-home
+  system for the first time today, must behave exactly like the other two — every
+  master-toilet rule and every house defence that covers Down 2 and Down 3 must
+  cover Down 1 as well. Concretely: `light.mt_down_1` was bridged into HA on
+  2026-08-04 via the Aqara M3 Matter bridge (until then it was Aqara-app-only and
+  invisible to every automation — the stale "Down 1 not in HA" notes under
+  REQ-MT-001 / REQ-HOUSE-003 / 009 / 010 / 015 were all amended today). It joins:
+  the motion on-rule and its ladder (REQ-MT-001), the 15-min off-rule (REQ-MT-002),
+  the leaving-home light cut (REQ-HOUSE-004), the away lights-off backstop
+  (REQ-HOUSE-008), the away ghost escalation (REQ-HOUSE-009), the offline alert
+  (REQ-HOUSE-003), and the at-home power-cycle remediation
+  (`script.power_cycle_mt_downs`, REQ-HOUSE-009). What must NOT happen while
+  Down 1's feed gang is unproven — nobody knows whether `light.mt_down_main_power`
+  (the proven feed of down_2) or `light.mt_down_shower_power` (the walkaround-named
+  feed of down_3) feeds it: the ghost escalation gives Down 1 REPEAT-OFF ONLY, never
+  a gang cut (a wrong-gang cut blacks out a different fixture), and power-aware
+  checks (the offline-alert gang suppression) must require BOTH MT gangs on before
+  treating a Down 1 `unavailable` as a network event — the house's standing
+  unproven-mapping treatment, same precedent as the CT pair (commit `389fe7a`).
+  Its `power_on_behaviour` select stays ON per REQ-HOUSE-010 (verified `on`,
+  power_on_level 255, at bridging — deliberate, Keith's dumb-way wall-gang
+  directive).
+- **Why / trade-offs:** Until today the ghost escalation and the MT off-backstop
+  could never touch Down 1 — a device-side ghost on it would have burned
+  unchallenged, and every "all MT lights off" behaviour silently missed a third of
+  the room's downlights (same gap class as the 13 LR downlights, REQ-LR-005).
+  Bridging closes that gap. The unproven-feed treatment trades precision for
+  safety: Down 1's offline alerts are over-suppressed (silenced whenever EITHER MT
+  gang is off), and a repeatedly ghosting Down 1 while away only gets repeat offs
+  until the feed is proven. Live read 2026-08-04: same "Smart Dimmable LED Driver"
+  capabilities as down_2/3 (colour temp 2702–6535 K).
+- **Delivered by:** implementation in flight this session — the ha-developer commit
+  had not landed when this entry was recorded; the Sync pass after that commit
+  populates this table with verified ids/roles. Expected touch points (UNVERIFIED
+  until Sync):
+
+  | id / entity | alias | expected role |
+  |---|---|---|
+  | `1781711024405` | MT - Lights on when dark + motion | add Down 1 to the ladder targets and the any-light-off gate |
+  | `1785902400002` | MT - Lights off after no motion 15 min | add Down 1 to the off set |
+  | `1785952800001` | House - Toilet downlight offline alert | watch Down 1; suppress unless BOTH MT gangs on (feed unproven) |
+  | `1786104000001` | House - Lights off backstop while away | add Down 1 to the sweep set |
+  | `1786190000001` | House - Away ghost light escalation (power cut) | watch Down 1, repeat-off tier only — no gang cut while feed unproven |
+  | `script.leaving_home` | Leaving Home | add Down 1 to the departure light cut |
+  | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | cycling both MT gangs already power-cycles Down 1 whichever gang feeds it; the end-dark cleanup must include Down 1 |
+
+- **Status:** Partially delivered (2026-08-04 — the entity is bridged and live; the
+  automation wiring is in flight this session; Sync pass to follow the implementing
+  commit).
+- **Open questions:**
+  - Which MT gang feeds Down 1 is unknown. Close-out: a controlled single-gang test
+    (or the resumed 2026-07-26 walkaround) proves the feed; then extend the
+    REQ-HOUSE-015 watchdog feed map, admit Down 1 to the ghost escalation's
+    gang-cut tier, and narrow its offline-alert suppression to the actual feed
+    gang.
+  - Friendly name is still the raw "MT_down_1" — rename to house convention
+    pending. Close-out: rename applied during the resumed switch/entity
+    walkaround.
 
 ### REQ-BR3-001 — BR3 spots on motion when dark
 
@@ -437,7 +503,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Behaviour:** If any of the four toilet downlights drops off the network for more
   than five minutes, Keith's phone gets an alert. The watched devices are the four
   Smart Dimmable LED Driver Matter nodes (MT down 2/3, CT down 1/2) — siblings
-  usually drop together. MT alerts are suppressed while either MT feeding gang is
+  usually drop together. `mt_down_1` — bridged into HA 2026-08-04, previously
+  Aqara-app-only and unwatchable — is joining the watched set (REQ-MT-003, in
+  flight), with its alert suppressed unless BOTH MT gangs are on, because its feed
+  gang is unproven. MT alerts are suppressed while either MT feeding gang is
   off, because a wall-switch cut looks identical but does not self-recover (the
   2026-08-02 21:00 CT "drop-out" was Keith killing the wall switch — rule that out
   before blaming Matter). Soft failures (node up but ignoring commands) don't show as
@@ -611,7 +680,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   after the cut, the gang is restored, the light switched off again, and Keith is
   told the wiring map is wrong. `mbr_down_1` and both corridor downlights have no
   identified gang (2026-07-26 walkaround unfinished) and only get repeat off
-  commands. The whole rule stands down while `binary_sensor.house_activity` reads
+  commands. `mt_down_1` (bridged into HA 2026-08-04, previously Aqara-app-only and
+  untouchable by this defence — REQ-MT-003, in flight) joins that repeat-off-only
+  tier: it is fed by ONE of the two MT gangs but which one is unproven, so it gets
+  no gang cut until the feed is proven. The whole rule stands down while `binary_sensor.house_activity` reads
   motion — the PIR-only aggregate with a 10-min hold that Keith asked for as the
   robust someone-is-around signal (P2 PIRs; BR3 camera only when neither spot
   changed in 90 s; any BR2 device change as the kids' proxy, since BR2 has no
@@ -668,7 +740,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   and the BR3/BR2 T1 spots were on `previous`; all reachable selects were re-aligned
   to `on` on 2026-08-03 (MT 2/3, MBR 2/3, corridor 1/2, CT 1/2, BR3 spots 1/2).
   `mbr_down_1` and the two remaining T1 spots were unavailable and still need setting
-  when their gangs are re-powered.
+  when their gangs are re-powered. `mt_down_1`, bridged into HA 2026-08-04
+  (REQ-MT-003), was verified `on` with power_on_level 255 at bridging — compliant on
+  arrival; never set it to `off`.
 - **Why / trade-offs:** The house must keep working the dumb way at every wall gang;
   the cost is that every re-power relights downlights, which the cleanup steps
   absorb.
@@ -844,7 +918,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   gang's history over the same window using the known feed map
   (`mt_down_2` ← `mt_down_main_power`, `mt_down_3` ← `mt_down_shower_power`,
   `mbr_down_2`/`_3` ← their `*_power` gangs; the BR3 spots and `ct_down_1`/`_2` have
-  unidentified feeds pending the rename walkaround) and classifies: feed `on`
+  unidentified feeds pending the rename walkaround, and `mt_down_1` — bridged into
+  HA 2026-08-04, REQ-MT-003 — is fed by ONE of the two MT gangs, which one unproven:
+  treat it as unknown-feed until proven) and classifies: feed `on`
   throughout → a true Matter drop-off, ledgered as `hard_drop` with the feed cited in
   the evidence field and counted in the drop-off correlation record; feed `off` at or
   just before the window start → ledgered as `power_cut`, NOT counted in the
@@ -881,9 +957,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Status:** Active (2026-08-04; brief committed `d5c959d`).
 - **Open questions:**
   - The BR3 spots and CT downlights have unidentified feed gangs (2026-07-26 rename
-    walkaround unfinished), so their windows can only be classified by shape.
-    Close-out: the walkaround identifies those gangs and the feed map in the watchdog
-    brief is extended.
+    walkaround unfinished), and `mt_down_1` (bridged 2026-08-04, REQ-MT-003) has an
+    unproven feed — one of the two MT gangs — so their windows can only be
+    classified by shape. Close-out: the walkaround identifies those gangs (and a
+    single-gang test proves Down 1's feed) and the feed map in the watchdog brief is
+    extended.
   - Should the REQ-HOUSE-003 alert automation gain the same feed check, so the CT
     pair stops alerting on plain wall-switch cuts? Design question for
     ha-analyst/Keith — recorded here, not decided.
@@ -923,6 +1001,14 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
+
+In flight (recorded 2026-08-04 evening, REQ-MT-003 — the register entry above):
+`light.mt_down_1` was bridged into HA today and is being wired into ids
+`1781711024405`, `1785902400002`, `1785952800001`, `1786104000001`, `1786190000001`
+and `script.leaving_home` / `script.power_cycle_mt_downs` by an ha-developer commit
+later this session. The rows above deliberately reflect the PRE-change state; the
+post-commit Sync pass re-verifies them and adds REQ-MT-003 to the Serves column of
+whatever the commit actually touched.
 
 Agent-process deliveries (no HA config): REQ-HOUSE-015 is delivered by the
 ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`, ledger
