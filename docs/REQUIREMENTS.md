@@ -152,8 +152,83 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   bridge, then identified, renamed, and wired into the LR rules and house defences.
 - **Why / trade-offs:** Until bridged, a third of the LR's lighting is outside every
   defence this document describes.
-- **Delivered by:** nothing yet.
-- **Status:** Awaiting hardware (M3 Matter bridging by Keith), 2026-08-04.
+- **Delivered by:** partial — the first 2 of the 13 arrived 2026-08-04 ~19:56/19:57
+  local: the feature-wall pair `light.living_room_lr_down_fw_1`/`_2`, now covered by
+  their own integration requirement (REQ-LR-006, wiring in flight). The other 11
+  are still failing to bridge (Keith, 2026-08-04 ~21:15: "I'm having issues adding
+  the rest of the lights").
+- **Status:** Partially delivered (2026-08-04 — 2 of 13 bridged, see REQ-LR-006;
+  the remaining 11 still Awaiting hardware/bridging by Keith).
+
+### REQ-LR-006 — The two bridged feature-wall downlights join every automation that affects living-room lights
+
+- **Stated:** 2026-08-04 (~21:15), Keith: "I'm having issues adding the rest of the
+  lights. since these 2 are added, get the master agent to orchestrate all agents
+  to integrate these lights to all the automations that impacts the living room
+  lights."
+- **Behaviour:** The two feature-wall downlights that made it into the smart-home
+  system tonight must take part in everything the system does to the living-room
+  lights — switched on/off, swept, and defended exactly like the strips, wherever a
+  living-room lighting rule applies. Concretely: `light.living_room_lr_down_fw_1`
+  and `_2` ("LR_Down_FW_1/2", the living-room FEATURE WALL downlights) were bridged
+  via the M3 Matter bridge at ~19:56/19:57 local on 2026-08-04 — the first 2 of the
+  13 Aqara-app-only LR downlights (REQ-LR-005, which stays open for the other 11).
+  Same Smart Dimmable LED Driver family as the toilet downs;
+  `power_on_behaviour` `on` on arrival (compliant with REQ-HOUSE-010 — leave it
+  ON). The exact automation set is being determined by the analyst/architect this
+  session; whatever is built must keep the standing LR constraints intact: the
+  camera may only HOLD lights on except via the sanctioned replica path
+  (REQ-LR-002/003, including its optical-holdoff logic — two more optical sources
+  in the camera's view), and Movie/Guest mode gates stay LR-only per
+  REQ-HOUSE-014. Known unknowns at record time, all constraints on the design:
+  the feeding wall gang(s) are UNIDENTIFIED (no LR `*_power` entities exist —
+  possibly among the unrenamed `aqara_wall_switch_h1_pro_*` gangs), so the ghost
+  escalation can give these lights repeat-off only, no gang cut; which physical
+  fixture is FW_1 vs FW_2 is unconfirmed (their `button.*_identify` entities can
+  settle it); and hub-side control is still live — BOTH lights turned on together
+  at 21:04 local with no HA-visible cause, so Aqara-app rules or a wall control
+  still drive them outside HA's sight.
+- **Why / trade-offs:** First slice of closing the REQ-LR-005 gap — every wired
+  fixture is one fewer light the away sweep, ghost defence, and departure/night
+  commands silently miss. Trade-offs inherit from the unknowns above: until the
+  feed gangs and hub-side rules are found, these two can be relit or cut by the
+  hub/wall outside HA's view, and no power-cut remediation is possible.
+- **Delivered by:** implementation in flight this session — the full pipeline
+  (analyst → architect → developer → reviewer → tester) is running; exact touch
+  points to be determined by the analyst/architect and verified here at the
+  post-commit Sync pass. Candidate touch points named at record time (UNVERIFIED —
+  a candidate list, not a design):
+
+  | id / entity | alias | candidate role |
+  |---|---|---|
+  | `1781712894495` | LR - Strips on when dark + motion | on-rule/ladder coverage |
+  | `1785960000001` | LR - Strips on from camera motion (replica) | replica path + optical holdoff over the new fixtures |
+  | `1781712910632` | LR - Strips off after no motion 1 min | off-rule coverage |
+  | `1786104000001` | House - Lights off backstop while away | LR block of the away sweep |
+  | `1786190000001` | House - Away ghost light escalation (power cut) | repeat-off-only watch (no gang known) |
+  | `1786026600001` | House - Coming home welcome (LR camera) | strip-change holdoff interactions |
+  | `script.leaving_home` / `script.good_night` | Leaving Home / Good Night | departure/night light cuts |
+
+- **Status:** Partially delivered (2026-08-04 — both entities bridged and live;
+  automation wiring in flight this session; Sync pass to follow the implementing
+  commit).
+- **Open questions:**
+  - Feed wall gang(s) unidentified — no LR `*_power` entities exist. Close-out: the
+    resumed walkaround (or a natural single-gang event) identifies the feed(s);
+    then extend the REQ-HOUSE-015 watchdog feed map and reconsider gang-cut
+    eligibility in the ghost escalation.
+  - Physical FW_1-vs-FW_2 mapping unconfirmed. Close-out: run the
+    `button.*_identify` entities and record which fixture is which.
+  - Hub-side rules still drive the pair (both on together 21:04 local, 2026-08-04,
+    no HA-visible cause) — the house's real behaviour for these lights moved into
+    HA only partially; HA rules and hub rules will overlap until the hub side is
+    mapped or removed. Close-out: Keith inventories/removes the Aqara-app rules for
+    the pair, or they are documented as deliberate hub-side behaviour.
+  - Entity_ids carry a doubled prefix (`living_room_lr_down_fw_1`) and the friendly
+    names are raw — a rename/area pass is expected. Entity_ids are frozen slugs and
+    never treated as identity, but the doubled prefix is a standing trap for
+    area-targeted calls until the area assignment is verified. Close-out: rename +
+    area check done (as for MT Down 1 under REQ-MT-003).
 
 ### REQ-KITCHEN-001 — Kitchen downlights follow presence (warm-white evenings, off when empty)
 
@@ -1160,6 +1235,13 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
+
+In flight (recorded 2026-08-04 ~21:15, REQ-LR-006): the two bridged feature-wall
+downlights (`light.living_room_lr_down_fw_1`/`_2`) are being wired into the
+LR-affecting automations by the full pipeline this session; the candidate touch
+points are listed in the REQ-LR-006 entry. The rows above deliberately reflect the
+PRE-change state; the post-commit Sync pass re-verifies them and adds REQ-LR-006 to
+the Serves column of whatever the commit actually touched.
 
 Agent-process deliveries (no HA config): REQ-HOUSE-015 and REQ-HOUSE-017 are
 delivered by the ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`,
