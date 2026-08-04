@@ -197,6 +197,7 @@ leaving_home:
       - light.mbr_strip_cove
       - light.mbr_strip_wardrobe
       - light.mt_led
+      - light.mt_down_1
       - light.mt_down_2
       - light.mt_down_3
       - light.ct_led
@@ -239,6 +240,9 @@ coming_home:
     cleanup entirely and the zip leg is never delayed. The CT gang->down mapping
     is unproven (pair feeds pair), so EITHER cut CT gang maps to BOTH ct_down_1
     and ct_down_2 for cleanup - switching off an already-off down is harmless.
+    mt_down_1 (bridged 2026-08-04) gets the same pair-feeds-pair treatment on
+    the MT side: its feed gang is UNPROVEN, so EITHER cut MT gang also maps to
+    mt_down_1 for cleanup alongside that gang's proven down.
   mode: single
   sequence:
   - variables:
@@ -249,8 +253,8 @@ coming_home:
            | selectattr('state', 'eq', 'off')
            | map(attribute='entity_id') | list }}
       cut_downs: >-
-        {{ {'light.mt_down_main_power': ['light.mt_down_2'],
-            'light.mt_down_shower_power': ['light.mt_down_3'],
+        {{ {'light.mt_down_main_power': ['light.mt_down_2', 'light.mt_down_1'],
+            'light.mt_down_shower_power': ['light.mt_down_3', 'light.mt_down_1'],
             'light.mbr_down_2_power': ['light.mbr_down_2'],
             'light.mbr_down_3_power': ['light.mbr_down_3'],
             'light.ct_down_power_1': ['light.ct_down_1', 'light.ct_down_2'],
@@ -352,7 +356,9 @@ power_cycle_mt_downs:
     cannot prove the shower is empty; auto-cutting power could black out an
     occupied bathroom with no way for motion to relight it. While the 5-minute
     cut runs, the MT downlights are unavailable and the motion automation can
-    only light the LED.
+    only light the LED. mt_down_1 included since 2026-08-04 (bridged that day);
+    its feed gang is UNPROVEN, but cutting both gangs covers it either way and
+    the rejoin wait now requires all three downs back.
   mode: single
   sequence:
   - action: light.turn_off
@@ -369,7 +375,8 @@ power_cycle_mt_downs:
       - light.mt_down_main_power
       - light.mt_down_shower_power
   - wait_template: >-
-      {{ states('light.mt_down_2') not in ['unavailable', 'unknown']
+      {{ states('light.mt_down_1') not in ['unavailable', 'unknown']
+         and states('light.mt_down_2') not in ['unavailable', 'unknown']
          and states('light.mt_down_3') not in ['unavailable', 'unknown'] }}
     timeout: 00:03:00
     continue_on_timeout: true
@@ -377,6 +384,7 @@ power_cycle_mt_downs:
     continue_on_error: true
     target:
       entity_id:
+      - light.mt_down_1
       - light.mt_down_2
       - light.mt_down_3
 power_cycle_mbr_downs:
@@ -455,6 +463,10 @@ restore_power:
     UNPROVEN -- both were re-powered together -- so treat the pair as jointly
     feeding the pair; do not power-cycle one gang to find out without checking
     both downs are safe to drop.
+
+    select.mt_down_1_power_on_behaviour verified 'on' 2026-08-04 (the day
+    mt_down_1 was bridged via the M3); its feed gang is unproven, but both MT
+    gangs are already in the list so no gang changes were needed for it.
   mode: single
   sequence:
   - action: light.turn_on

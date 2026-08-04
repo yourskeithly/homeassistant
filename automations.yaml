@@ -207,8 +207,11 @@
     request) and this rule stands down while it runs; at night motion always relights.
     The LED is an onoff-only device (cannot dim), so from 23:00-06:00 it stays off
     and the downlights' 12% 2702K tier is the whole night light (Keith 2026-08-02,
-    "too bright at night") -- unless both downlights are unreachable (e.g. wall switch
-    cut), in which case the LED fires anyway as the only light left.
+    "too bright at night") -- unless all downlights are unreachable (e.g. wall switch
+    cut), in which case the LED fires anyway as the only light left. 2026-08-04 -
+    light.mt_down_1 joined as a full sibling (bridged into HA via the M3 Matter
+    bridge that day); its feeding wall gang is UNPROVEN, so it carries no gang
+    assumptions anywhere.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -227,17 +230,20 @@
       entity_id: sensor.mt_p2_illuminance
       below: 50
     - condition: template
-      value_template: '{{ states(''light.mt_led'') == ''on'' or states(''light.mt_down_2'')
-        == ''on'' or states(''light.mt_down_3'') == ''on'' }}'
+      value_template: '{{ states(''light.mt_led'') == ''on'' or states(''light.mt_down_1'')
+        == ''on'' or states(''light.mt_down_2'') == ''on'' or states(''light.mt_down_3'')
+        == ''on'' }}'
   - condition: template
-    value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_2'')
-      == ''on'' and states(''light.mt_down_3'') == ''on'') }}'
+    value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_1'')
+      == ''on'' and states(''light.mt_down_2'') == ''on'' and states(''light.mt_down_3'')
+      == ''on'') }}'
   actions:
   - if:
     - condition: template
-      value_template: '{{ 6 <= now().hour < 23 or (states(''light.mt_down_2'') in
-        [''unavailable'', ''unknown''] and states(''light.mt_down_3'') in [''unavailable'',
-        ''unknown'']) }}'
+      value_template: '{{ 6 <= now().hour < 23 or (states(''light.mt_down_1'') in
+        [''unavailable'', ''unknown''] and states(''light.mt_down_2'') in [''unavailable'',
+        ''unknown''] and states(''light.mt_down_3'') in [''unavailable'', ''unknown''])
+        }}'
     then:
     - action: light.turn_on
       continue_on_error: true
@@ -247,6 +253,7 @@
     continue_on_error: true
     target:
       entity_id:
+      - light.mt_down_1
       - light.mt_down_2
       - light.mt_down_3
     data:
@@ -289,6 +296,9 @@
       entity_id: light.mt_led
       state: 'on'
     - condition: state
+      entity_id: light.mt_down_1
+      state: 'on'
+    - condition: state
       entity_id: light.mt_down_2
       state: 'on'
     - condition: state
@@ -303,6 +313,7 @@
     target:
       entity_id:
       - light.mt_led
+      - light.mt_down_1
       - light.mt_down_2
       - light.mt_down_3
   mode: single
@@ -749,18 +760,21 @@
   mode: single
 - id: '1785952800001'
   alias: House - Toilet downlight offline alert
-  description: The four Smart Dimmable LED Driver Matter nodes (MT down 2/3, CT down
-    1/2) drop off the network in clusters and self-recover (first confirmed 2026-08-01).
-    Ping the phone when one sits unavailable 5+ min so we build a correlation record
-    of drop-out windows. Soft failures (node up but ignoring commands) don't show as
-    unavailable -- the watchdog hunts those via system_log signatures instead. Power-aware
-    for BOTH toilets since 2026-08-04 (CT gangs identified as ct_down_power_1/2 that
-    evening; the CT gang->down mapping is unproven, pair feeds pair, so a CT alert
-    requires both gangs on) -- an alert now means a POWERED node dropped off; a
-    wall-gang cut no longer pings, restore_power/coming_home re-powers it instead.
+  description: The five Smart Dimmable LED Driver Matter nodes (MT down 1/2/3, CT
+    down 1/2) drop off the network in clusters and self-recover (first confirmed
+    2026-08-01). Ping the phone when one sits unavailable 5+ min so we build a correlation
+    record of drop-out windows. Soft failures (node up but ignoring commands) don't
+    show as unavailable -- the watchdog hunts those via system_log signatures instead.
+    Power-aware for BOTH toilets since 2026-08-04 (CT gangs identified as ct_down_power_1/2
+    that evening; the CT gang->down mapping is unproven, pair feeds pair, so a CT
+    alert requires both gangs on) -- an alert now means a POWERED node dropped off;
+    a wall-gang cut no longer pings, restore_power/coming_home re-powers it instead.
+    mt_down_1 joined 2026-08-04 (M3 bridge) with its feed gang UNPROVEN, so the MT
+    branch also requires BOTH MT gangs on before alerting on any MT node.
   triggers:
   - trigger: state
     entity_id:
+    - light.mt_down_1
     - light.mt_down_2
     - light.mt_down_3
     - light.ct_down_1
@@ -770,7 +784,7 @@
   conditions:
   - condition: template
     value_template: >-
-      {% if trigger.entity_id in ['light.mt_down_2', 'light.mt_down_3'] %}
+      {% if trigger.entity_id in ['light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3'] %}
         {{ is_state('light.mt_down_main_power', 'on')
            and is_state('light.mt_down_shower_power', 'on') }}
       {% elif trigger.entity_id in ['light.ct_down_1', 'light.ct_down_2'] %}
@@ -846,6 +860,7 @@
   - trigger: state
     entity_id:
     - light.mt_led
+    - light.mt_down_1
     - light.mt_down_2
     - light.mt_down_3
     from: 'on'
@@ -929,7 +944,8 @@
                 'light.kitchen_back_downlight', 'light.corridor_down_1',
                 'light.corridor_down_2', 'light.mbr_down_1', 'light.mbr_down_2',
                 'light.mbr_down_3', 'light.mbr_strip_cove',
-                'light.mbr_strip_wardrobe', 'light.mt_led', 'light.mt_down_2',
+                'light.mbr_strip_wardrobe', 'light.mt_led', 'light.mt_down_1',
+                'light.mt_down_2',
                 'light.mt_down_3', 'light.ct_led', 'light.ct_down_1',
                 'light.ct_down_2', 'light.br3_spot_1', 'light.br3_spot_2',
                 'light.br2_strip_wardrobe', 'light.smart_dimmable_led_driver',
@@ -970,6 +986,7 @@
       target:
         entity_id:
         - light.mt_led
+        - light.mt_down_1
         - light.mt_down_2
         - light.mt_down_3
   - if:
@@ -1041,9 +1058,13 @@
     wait too, not just at trigger time - a kid waking at 2am and pressing an
     MT wall control must not read as a second ghost and cut the gang on an
     occupied bathroom (REQ-HOUSE-004 allows kids home while away is armed).
+    2026-08-04 - light.mt_down_1 added to the watch list (bridged that day); its
+    feed gang is UNPROVEN so it is deliberately NOT in the gang map and resolves
+    to the repeat-off-only branch, same as mbr_down_1 and the corridor pair.
   triggers:
   - trigger: state
     entity_id:
+    - light.mt_down_1
     - light.mt_down_2
     - light.mt_down_3
     - light.mbr_down_1
@@ -1131,7 +1152,7 @@
         data:
           title: Ghost light - repeat offender
           message: '{{ ghost }} ghosted on twice while the house was empty. No wall
-            gang is mapped for it yet (corridor/mbr_down_1 walkaround pending), so
-            it only got another off command.'
+            gang is mapped for it yet (corridor/mbr_down_1 walkaround pending; mt_down_1
+            feed unproven, bridged 2026-08-04), so it only got another off command.'
   mode: parallel
   max: 10
