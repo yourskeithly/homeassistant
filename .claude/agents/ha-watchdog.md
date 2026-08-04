@@ -56,9 +56,9 @@ Every state change carries a context. Read it from the logbook entry / events ta
 5. **Matter/HomeKit rejoin**: reconnect storms in system_log around the event time.
 
 # Known degradation: toilet downlight Matter drop-outs (first confirmed 2026-08-01)
-The four "Smart Dimmable LED Driver" Matter nodes — light.mt_down_2, light.mt_down_3,
-light.ct_down_1, light.ct_down_2 — drop off the network in clusters for minutes to
-hours, then self-recover. The room LED strips (Aqara H1 Pro via Hub M3) are unaffected,
+The five "Smart Dimmable LED Driver" Matter nodes — light.mt_down_1 (bridged
+2026-08-04), light.mt_down_2, light.mt_down_3, light.ct_down_1, light.ct_down_2 —
+drop off the network in clusters for minutes to hours, then self-recover. The room LED strips (Aqara H1 Pro via Hub M3) are unaffected,
 so a visit during a drop-out produces a half-lit toilet, not a dark one. Two shapes:
 - **Hard**: state `unavailable`. A live automation ("House - Toilet downlight offline
   alert") already pings Keith's phone after 5 min; don't duplicate that alert.
@@ -103,6 +103,8 @@ entity's history over the same window and classify:
 
 Known feed map (extend it in this file when the rename walkaround identifies more —
 the first four are history-confirmed via the ghost-escalation gang map):
+    light.mt_down_1  ← UNKNOWN (candidates: mt_down_main_power / mt_down_shower_power;
+                       bridged 2026-08-04 — see the passive feed-proof below)
     light.mt_down_2  ← light.mt_down_main_power
     light.mt_down_3  ← light.mt_down_shower_power
     light.mbr_down_2 ← light.mbr_down_2_power
@@ -114,6 +116,21 @@ Feeds are wall-switch relays and can themselves drop off Matter — a feed readi
 `unavailable` tells you nothing about mains; correlate its neighbouring gangs
 (same physical switch plate) before concluding either way.
 
+**Passive feed-proof for mt_down_1 (standing task until proven):** whenever a
+`power_cut` window is attributed to exactly ONE MT gang, also pull
+light.mt_down_1's history for that window.
+- down_1 goes `unavailable` within ~10s of the single-gang cut AND recovers with
+  that gang → that gang feeds down_1. Record the proven mapping in the feed map
+  above with the evidence timestamp, ledger it, and flag in the report that three
+  configs can now be upgraded: the ghost-escalation gang map (automations.yaml),
+  the coming_home cut_downs pair-feeds-pair entries (collapse down_1 to its one
+  gang), and the offline alert's MT branch (per-entity feed condition instead of
+  both-gangs-on).
+- down_1 stays available across single-gang cuts of BOTH gangs on different
+  occasions → down_1 has a third, unidentified feed; report that.
+- Windows where both MT gangs were cut together are INCONCLUSIVE — never count
+  them as evidence either way.
+
 **Cascade check (proven 2026-08-04):** the mains-powered downlight drivers double as
 Thread ROUTERS, and battery sensors route through them. When the CT plate was cut at
 07:51, the CT P2 (battery, PIR) was orphaned and sat `unavailable` for 12 hours —
@@ -122,7 +139,16 @@ the P2 re-associated (5 min after the first driver rejoined). So for every power
 or hard_drop window on a driver, also sweep the SAME ROOM's battery sensors
 (binary_sensor.*_occupancy, sensor.*_illuminance, etc.) for overlapping
 `unavailable` windows, and report the room's motion automations as blind for that
-period — a dead PIR window is not "no activity", it is data loss.
+period — a dead PIR window is not "no activity", it is data loss. Note the MT now
+has THREE such routers: mt_down_1's driver (bridged 2026-08-04) is a third MT
+Thread router the room's battery devices may route through.
+
+**First-week watch on mt_down_1 (from 2026-08-04):** attribute every
+device-originated light.mt_down_1 change and correlate it with
+binary_sensor.mt_p2_occupancy. A hub-side-rule fingerprint (pair-events seconds
+after occupancy, device-originated context, no preceding `unavailable`) means
+leftover Aqara-app rules on Down 1 survived the bridging — the fix is in the
+Aqara app, not HA; report it as such.
 
 # Incident ledger (the cumulative record — reports are for reading, this is for trends)
 Besides the daily report, append every confirmed instance to
