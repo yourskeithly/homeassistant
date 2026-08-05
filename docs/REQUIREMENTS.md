@@ -406,6 +406,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   cut), in which case the LED fires anyway as the only light left.
 - **Why / trade-offs:** A motion edge re-applies the ladder over manual per-light
   tweaks made mid-visit — accepted so a partial-on can always recover.
+  Pending change, not yet built (REQ-HOUSE-019, decided 2026-08-05): this rule gains one
+  extra term, `states('light.ct_led') != 'on'`, ANDed in front of its existing LED
+  condition, so it never sends a redundant `turn_on` to an already-on LED (an 8%
+  toggle-off risk on these gangs). Everything above survives verbatim — including the
+  unavailable-downlights escape, which is what keeps this room lit when its downlights
+  drop off the network.
 - **Delivered by:**
 
   | id | alias | role |
@@ -467,6 +473,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   flipping. That points to a second, independent PIR hold — believed an Aqara-app rule
   on the hub's own occupancy (unverified — not visible in HA; source is the timing and
   the absence of any HA context). Recorded in full under REQ-HOUSE-019, Finding 2.
+  Pending change, not yet built (REQ-HOUSE-019, decided 2026-08-05): this rule gains one
+  extra term, `states('light.mt_led') != 'on'`, ANDed in front of its existing LED
+  condition, so it never sends a redundant `turn_on` to an already-on LED. Nothing else
+  changes — the LED keeps being switched on automatically.
 - **Delivered by:**
 
   | id | alias | role |
@@ -1498,10 +1508,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   mechanism, ported per-room with different numbers. It is a deliberate human signal,
   not a sensor reading: the house treats
   a person's press as evidence of occupancy that its motion sensor cannot supply.
-  Keith has ACCEPTED the stated cost — that the LED would no longer be switched on
-  automatically by the motion rule — and says downlights-only automatic lighting is
-  good enough for both toilets if the cost cannot be avoided; he explicitly asked
-  whether there is a way around it (open question below).
+  **The LEDs KEEP their automatic lighting — Keith loses nothing** (settled by
+  ha-architect, recorded 2026-08-05). Keith had accepted a cost — "with this, we will
+  not have the LED triggered on automatically" — and asked "unless you have a way
+  around it". **The answer is yes, and the cost is NOT paid:** the motion rules go on
+  switching both LEDs on exactly as they do today, and the latch simply ignores those
+  ons. In plain terms: walk into either toilet and the light still comes on by itself;
+  pressing the switch by hand is an extra thing you can do, not a replacement for what
+  the house already does.
   The agreed parameters, per room:
 
   | | Master toilet | Common toilet |
@@ -1524,6 +1538,21 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   3. **Relight leg (explicitly included in Keith's choice):** if the room's lights go
      off while the latch is held and HA did not do it, HA switches them back on. See
      the hub-rule finding below for what this can and cannot achieve.
+  **The ONLY change to the two on-rules is a redundancy guard — nothing is removed.**
+  `1781711024405` (MT) and `1781709066696` (CT) each gain one term to their EXISTING
+  LED `if` condition — `states('light.mt_led') != 'on'` and
+  `states('light.ct_led') != 'on'` respectively — ANDed in FRONT of the whole existing
+  expression. That suppresses only commands that were already no-ops, and it is what
+  defuses the 8% redundant-`turn_on` toggle (Finding 1). It does not stop the LED being
+  lit when the LED is off.
+  **Consequence that decides whether this is safe — the common toilet does NOT go
+  dark.** Because the new term is ANDed in front of the existing expression rather than
+  replacing it, the CT on-rule keeps BOTH of its existing branches verbatim: the
+  `6 <= now().hour < 23` day branch, and the escape that fires the LED anyway when both
+  CT downlights are unreachable. So a repeat of the 2026-08-05 19.3-hour CT downlight
+  outage still lights `light.ct_led` on motion — including at night, when the LED would
+  normally be held off as too bright. The room that spends most of its life with
+  unavailable downlights keeps its light of last resort.
   What this requirement does
   NOT say, and must not be read as saying:
   - It is NOT the existing `timer.mt_manual_override` (REQ-HOUSE-012) under a new
@@ -1535,7 +1564,8 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     (REQ-MT-002) and the CT at 4 minutes (REQ-CT-002) unless separately restated.
   - Only a HUMAN (or otherwise device-originated) LED-on may arm the latch. HA's own
     LED turn-ons — the motion on-rule's, a script's, a sweep's — must not arm it, or
-    the house would be latching itself on.
+    the house would be latching itself on. This is what lets the automatic lighting
+    survive: the on-rule's ons are invisible to the latch.
   **Hard requirement, now unconditional (was conditional when this entry was first
   written): the house must NEVER send a `light.turn_on` to a toilet LED that is
   already on.** The toggle behaviour is confirmed real — see "Finding 1" under Why —
@@ -1544,13 +1574,43 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   movement, sends a redundant `turn_on`, and the device toggles itself OFF, dropping
   the latch mid-shower. Every LED branch that can fire at a moment the LED may already
   be on must be guarded on the LED actually being off.
-  What makes it implementable at all (verified 2026-08-05): a manual/hub state change
-  is now RELIABLY DETECTABLE — a state row whose `context_id` is not shared by any
-  `call_service` event is device-originated. That test was validated this session
-  against four independently-attributed events. Note it is a DIFFERENT and stronger
-  test than the one the existing override-timer starter uses
-  (`trigger.to_state.context.parent_id is none`), which was proved unsound the same
-  day — see the correction under REQ-HOUSE-012.
+
+  **How the house tells a press from its own command — the mechanism the whole design
+  rests on (ha-architect, measured 2026-08-05 over 10 days):** every LED change HA
+  causes carries a `context.parent_id` pointing at the automation run that caused it;
+  every change a person or the hub causes has `parent_id: None`. Measured on
+  `light.mt_led`: **182 automation-driven ONs and 157 automation-driven OFFs, ALL with
+  a parent; 14 ONs and 37 OFFs with no parent at all. Zero crossover** — no
+  automation-driven change looked human and no human change looked automation-driven.
+  So the latch listens only to the parent-less changes and the on-rules can go on
+  lighting the LEDs at every motion edge. **This zero-crossover figure is also
+  acceptance test 1: re-measure it after the build and it must still be zero.**
+  Two things that must be read alongside it, so nobody trips over an apparent
+  contradiction elsewhere in this document:
+  - The bare `parent_id is none` test is NOT safe everywhere. It was proved unsound the
+    same day for the manual-OFF override starter, where a `/5` time_pattern run and
+    script-driven offs carry no parent and were read as manual (REQ-HOUSE-012, 6
+    spurious starts). The zero-crossover result above is specific to the two LED
+    entities over 10 days; it is not a licence to reuse the test on the downlights.
+  - On the RELEASE side that unsoundness is handled by the solo test below rather than
+    by the parentage test alone — HA's own context-less offs (the `/5` sweep,
+    `leaving_home`, the away backstop) switch the LED off TOGETHER with the downlights,
+    so the solo test filters them out along with the hub's grouped offs. ha-architect's
+    stated basis attributes the grouped population to the hub signature; the sweep and
+    script offs land in the same grouped bucket and are excluded the same way.
+  **Arming and releasing are deliberately ASYMMETRIC:**
+  - **Arming** accepts ANY parent-less LED-on. Voice counts and works for free —
+    `light.mt_led` is already exposed to conversation and a voice-driven on produces a
+    `user_id` but no `parent_id`, so "turn on the master toilet LED" arms the latch. No
+    exposure change, no alias change, no Jarvis prompt section is needed (REQ-HOUSE
+    Jarvis modes are untouched).
+  - **Releasing** requires a **solo** LED-off: a parent-less LED-off with NO downlight
+    movement within ±8 s. Basis, measured over 10 days: of 40 parent-less MT LED-offs,
+    **12 came grouped with the downlights** (the hub-side / house-sweep signature) and
+    **28 were solo** (a real hand press on the way out).
+  - Why asymmetric: a false ARM costs at most one capped burn (the hard cap and vacancy
+    release bound it); a missed arm costs the whole feature — the lights go out
+    mid-shower, which is the thing being fixed.
   Hardware facts confirmed live 2026-08-05: `light.mt_led` ("Master Toilet LED") and
   `light.ct_led` ("Common Toilet LED") are on/off-only devices — `supported_color_modes:
   ['onoff']` — they cannot dim, which is why they are already switched off overnight
@@ -1635,8 +1695,13 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   deleting that Aqara-app rule; until he does, this requirement is partial protection
   by design and Keith knows it.**
   Accepted / known costs, stated by Keith or measured:
-  1. The LED stops being switched on automatically (Keith's own words, accepted) —
-     downlights-only automatic lighting for both toilets.
+  1. ~~The LED stops being switched on automatically — downlights-only automatic
+     lighting for both toilets.~~ **NOT A COST — withdrawn 2026-08-05.** Keith offered
+     to pay this and asked whether there was a way around it; ha-architect found one
+     (context parentage, see Behaviour). The LEDs keep their automatic lighting in both
+     toilets and the CT's unavailable-downlights escape is preserved verbatim. Kept
+     here struck through rather than deleted, because the cost was quoted to Keith when
+     he made the decision and he may remember agreeing to it.
   2. It depends on Keith (and the household) remembering to press it, and to press it
      again on the way out. Bounded, not eliminated, by the hard cap and the vacancy
      release in the parameter table above.
@@ -1660,8 +1725,8 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `light.ct_led` | Common Toilet LED | the CT latch switch (on/off-only device) |
   | `1785902400002` | MT - Lights off after no motion 15 min | the off-rule the latch must hold back (REQ-MT-002); stays at 15 min |
   | `1785902400001` | CT - Lights off after no motion 4 min | the off-rule the latch must hold back (REQ-CT-002); stays at 4 min |
-  | `1781711024405` | MT - Lights on when dark + motion | today switches the LED on automatically — the behaviour Keith accepts losing; also the source of the redundant-`turn_on` bug (Finding 1) |
-  | `1781709066696` | CT - Lights on when dark + motion | same, for the CT — and on 2026-08-05 the only reason the CT had any light during the 19.3 h downlight outage |
+  | `1781711024405` | MT - Lights on when dark + motion | KEEPS switching the LED on automatically; gains one term, `states('light.mt_led') != 'on'`, ANDed in front of its existing LED `if` (source of the Finding 1 redundant-`turn_on` bug). Nothing removed |
+  | `1781709066696` | CT - Lights on when dark + motion | same guard for the CT (`states('light.ct_led') != 'on'`); its day branch and its unavailable-downlights escape survive verbatim — this rule was the only reason the CT had any light during the 2026-08-05 19.3 h downlight outage |
   | `timer.mt_manual_override` | MT Manual Override | the DIFFERENT, existing override (REQ-HOUSE-012) — complementary, must not be conflated |
   | *(new)* `timer:` helper(s) in `Z:\configuration.yaml` | — | **NOT CREATED.** The latch is held by a timer helper, which lives in `configuration.yaml`, which means the change needs a **full Home Assistant restart — an `automation.reload` will NOT pick it up.** Plan the implementation window accordingly. Whether both toilets share one helper or take one each is an implementation detail not yet recorded (open question below). |
 
@@ -1671,22 +1736,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   implementation is QUEUED: ha-developer is mid-flight on a separate batch (override-timer
   guard, lux fallback, offline-alert coverage) and the latch is behind it. This entry
   moves to `Active` only when the automations and the timer helper(s) actually ship.
-- **Open questions:** (the CT-scope, backstop, toggle-hazard and timeout questions that
-  stood here on 2026-08-05 ~23:15 are all CLOSED — see the closed list at the end)
-  - **Does the LED still get switched on automatically, and how does the CT stay lit
-    when its downlights drop?** Keith's "unless you have a way around it" was answered
-    in principle by the context test (a device-originated LED-on arms the latch; HA's
-    own does not), which would let the on-rule keep lighting the LED — but the exact
-    shape ha-architect settled on was not relayed to this document, and it interacts
-    with the redundant-`turn_on` guard (the on-rule may only touch the LED when the LED
-    is off). This matters most in the CT: on 2026-08-05 its downlights were
-    `unavailable` for 19.3 hours (Matter node drop, gangs still powered; back at ~23:00
-    local, and confirmed `on` again at 23:27) and the auto-lit LED was the only light
-    that room had. Both on-rules do already contain an escape of the right shape — the
-    LED fires anyway when all the room's downlights read `unavailable`/`unknown` — but
-    it sits inside the night branch, and in day hours the LED simply always fires.
-    Close-out: ha-architect's design detail is recorded here before implementation
-    starts.
+- **Open questions:** (the auto-on, CT-dark, CT-scope, backstop, toggle-hazard and
+  timeout questions that stood here earlier on 2026-08-05 are all CLOSED — see the
+  closed list at the end)
   - **Night interaction.** Between 23:00 and 06:00 the LED is deliberately kept off as
     too bright, with the downlights' 12% tier as the whole night light (REQ-MT-001 /
     REQ-CT-001). A manual LED-on at 03:00 is Keith's choice to make, but what the
@@ -1704,7 +1756,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     fire again. Close-out: Keith finds and deletes that rule in the Aqara app and it is
     recorded here. This also contradicts the 2026-08-02 statement under REQ-MT-001 that
     "the Aqara app has no MT rules" — flagged there.
-  - **Closed on 2026-08-05 ~23:59, recorded so they are not reopened by accident:**
+  - **Closed on 2026-08-05, recorded so they are not reopened by accident:**
+    - *"Unless you have a way around it" — can the LED still be lit automatically?*
+      CLOSED: **yes, and nothing is lost.** Context parentage separates the house's own
+      ons from human ones with zero crossover over 10 days; the on-rules keep lighting
+      the LEDs and only gain a redundancy guard.
+    - *Does the CT go dark if its downlights drop again?* CLOSED: **no.** The CT
+      on-rule's day branch and its unavailable-downlights escape are preserved verbatim,
+      so a repeat of the 19.3 h outage still lights the CT LED on motion.
     - *Scope — MT only or both toilets?* CLOSED: **both**, Keith's decision against
       advice (see Why).
     - *What if he forgets to switch the LED off?* CLOSED: hard cap plus vacancy release,
@@ -1770,7 +1829,10 @@ latch — a hand-pressed toilet LED meaning "I am still in here" — was decided
 2026-08-05 (~23:59) for BOTH toilets, with agreed hard caps and vacancy releases and a
 relight leg, chosen against ha-architect's MT-only recommendation. As of this document
 no automation, script, or helper implements any part of it, so no row above carries
-REQ-HOUSE-019, deliberately. Implementation also needs a new `timer:` helper in
+REQ-HOUSE-019, deliberately. When it ships, the two on-rules `1781711024405` and
+`1781709066696` will also serve REQ-HOUSE-019 (each gains an LED redundancy guard; they
+keep every behaviour they have today, including the CT's unavailable-downlights escape).
+Implementation also needs a new `timer:` helper in
 `Z:\configuration.yaml` and therefore a **full HA restart**, not an `automation.reload`.
 It queues behind ha-developer's in-flight batch (override-timer guard, lux fallback,
 offline-alert coverage).
