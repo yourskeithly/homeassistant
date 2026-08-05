@@ -109,8 +109,20 @@
     a ConditionError when its sensor is unavailable/unknown, and HA's `or` only
     swallows an error when another arm returns True; with every arm False or errored
     the `or` raises and the whole gate is treated as False, so motion would NOT light
-    the room in exactly the state where you most want light. sensor.ct_p2_illuminance
-    was unavailable 9x in the 7 days to 2026-08-05.
+    the room in exactly the state where you most want light.
+
+    EVIDENCE CORRECTED 2026-08-06. This used to cite "sensor.ct_p2_illuminance was
+    unavailable 9x in the 7 days to 2026-08-05" as if those were missed lighting events.
+    They were not. The lux sensor and binary_sensor.ct_p2_occupancy are the same
+    physical P2 and fail as one unit -- in all 13 events the TRIGGER was unavailable for
+    the byte-identical interval, so this rule could not fire at all and the `or` was
+    never reached. There are ZERO demonstrated live occurrences of the bug. The real
+    exposure is a recovery race -- occupancy recovers 0.0002-0.003 s before illuminance
+    in every one of the 13 recoveries, so a motion edge landing in that sub-second gap
+    would hit an unavailable lux sensor -- plus a post-restart `unknown` path if the two
+    ever diverge. The fix is kept because it is free and fails safe, but do NOT read
+    this as proof and go "fixing" other rooms on the strength of unavailability counts
+    alone; check whether that room's trigger was down at the same moment first.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -225,8 +237,19 @@
     its sensor is unavailable/unknown, and HA's `or` only swallows an error when
     another arm returns True; with every arm False or errored the `or` raises and the
     whole gate is treated as False, so motion would NOT light the room in exactly the
-    state where you most want light. sensor.mt_p2_illuminance was unavailable 4x in
-    the 7 days to 2026-08-05.
+    state where you most want light.
+
+    EVIDENCE CORRECTED 2026-08-06. This used to cite "sensor.mt_p2_illuminance was
+    unavailable 4x in the 7 days to 2026-08-05" as if those were missed lighting events.
+    They were not. The lux sensor and binary_sensor.mt_p2_occupancy are the same
+    physical P2 and fail as one unit -- across the 13 CT+MT events the TRIGGER was
+    unavailable for the byte-identical interval, so this rule could not fire at all and
+    the `or` was never reached. There are ZERO demonstrated live occurrences of the bug.
+    The real exposure is a recovery race -- occupancy recovers 0.0002-0.003 s before
+    illuminance in every one of the 13 recoveries -- plus a post-restart `unknown` path
+    if the two ever diverge. The fix is kept because it is free and fails safe, but do
+    NOT read this as proof and go "fixing" other rooms on unavailability counts alone;
+    check whether that room's trigger was down at the same moment first.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -825,19 +848,33 @@
     Spotlight T1 units report unavailable rather than off when their gang is cut, so
     alerting on them would be pure noise.
 
-    SHAPE CHANGED 2026-08-05 to protect the notification channel. Four nodes sit above
-    75% unavailability (smart_dimmable_led_driver 83.1%, ct_down_1 82.9%,
-    corridor_down_1/2 75.4%), so per-episode alerting across 18 nodes would be a
-    continuous stream and the channel would get muted -- worse than the gap being
-    fixed. The rule is now a /5 sweep, not an edge trigger, and it alerts only on a
-    NEW prolonged outage: a node counts only while it has been unavailable for at
-    least 15 min but less than 20 min. Consequences, all intended: a node that has
-    been dead for hours or days never re-alerts (its last_changed has aged out of the
-    window); a cluster drop collapses into ONE alert naming every node in it, because
-    the whole cluster lands in the same 5-min window; and the 5-min-wide window with
-    a 5-min sweep means each outage is sampled exactly once. Latency is 15-20 min
-    instead of the old 5. There is deliberately no timer/counter debounce and no
-    helper -- the window IS the debounce.
+    SHAPE CHANGED 2026-08-05. The stated reason was "to protect the notification
+    channel" -- four nodes sit above 75% unavailability (smart_dimmable_led_driver
+    83.1%, ct_down_1 82.9%, corridor_down_1/2 75.4%) so per-episode alerting across 18
+    nodes was assumed to be a continuous stream. CORRECTED 2026-08-06: that premise was
+    never measured and is false. Replayed against the real tick grid the deduplicating
+    shape fires MORE often than the old per-episode rule (30 vs 23 over 4 days), because
+    dedup saves less than the 3.6x coverage widening costs. The shape is kept on its
+    real merits -- cluster collapsing and no re-alerting on known-dead nodes are still
+    worth having -- but volume control is now the day-only gate below, not this.
+
+    The rule is a /5 sweep, not an edge trigger, and it alerts only on a NEW prolonged
+    outage: a node counts only while it has been unavailable for at least 15 min but
+    less than 20 min. Consequences, all intended: a node that has been dead for hours
+    or days never re-alerts (its last_changed has aged out of the window); a cluster
+    drop collapses into ONE alert naming every node in it, because the whole cluster
+    lands in the same 5-min window; and the 5-min-wide window with a 5-min sweep means
+    each outage is sampled once -- barring sub-second tick jitter. Observed sweep
+    landings span 0.20-0.67 s after the minute, so successive windows can abut with a
+    ~0.16% boundary band, i.e. roughly one duplicate-or-miss every 5 weeks. That is
+    accepted; it is not "exactly once", as this description claimed until 2026-08-06.
+
+    COVERAGE COST, not just latency (corrected 2026-08-06 -- "latency" wrongly implied
+    eventual delivery). Outages shorter than 15 min are now dropped SILENTLY and
+    permanently, never delivered late: 10 of 115 episodes over 4.67 days fell in the
+    5-15 min band, all of them self-recovering. Outages of 15 min or more are delivered
+    15-20 min in, against the old rule''s 5. There is deliberately no timer/counter
+    debounce and no helper -- the window IS the debounce.
 
     DAY-ONLY GATE added 2026-08-06 (reviewer F1), same shape as the MT override start
     rule''s. Replaying 2026-08-01..08-05 against the real /5 tick grid, gang history and
@@ -856,13 +893,35 @@
     or restarting at that moment) that outage is never alerted; fail-quiet, and the
     fleet roll-up in the next alert still shows it. (2) last_changed resets on HA
     restart, so 15-20 min after a restart one alert lists everything then offline --
-    noisy once, but honest. (3) A soft failure (node up but ignoring commands) never
-    reads unavailable; the watchdog hunts those via system_log signatures instead.
+    noisy once, but honest. This was NOT true as shipped on 2026-08-05 and is only true
+    since the separate 5-min gang floor below: with the gang clause sharing the 20-min
+    window floor, a sweep at T in (R+15, R+20] needed gang last_changed < T-20min, i.e.
+    in (R-5, R], but every gang''s last_changed is R itself, so MT, CT and MBR were
+    gated out and then aged past the ceiling and were never reported at all. (3) A soft
+    failure (node up but ignoring commands) never reads unavailable; the watchdog hunts
+    those via system_log signatures instead.
 
     Power awareness (REQ-HOUSE-015) is per room and unchanged in spirit: a room''s
     nodes are only reported when every gang known to feed that room has been on for
-    15+ min (matched to the window floor, so a completed 5-min power cycle from
-    script.power_cycle_mt_downs or _mbr_downs can never ping as a phantom drop-out).
+    5+ min. That threshold is its own variable, gang_floor, and is used in the gang
+    clause ONLY -- it is NOT the (15, 20] window bound, which stays at floor/ceiling.
+
+    CORRECTED 2026-08-06 (reviewer F2). As shipped on 2026-08-05 the gang clause reused
+    `floor`, so the real threshold was "on for MORE than 20 min" while this description
+    and the commit message both said 15. Twenty minutes bought nothing and cost real
+    coverage, in three deterministic ways. (a) A FAILED power cycle could never be
+    alerted: script.power_cycle_mt_downs cuts at C and re-powers at C+5, so a node that
+    does not come back is only swept at T in (C+15, C+20], which needs gang
+    last_changed < T-20min in (C-5, C] while the gang''s actual last_changed is C+5 --
+    the gate failed every single time, making the one thing that script exists to
+    surface invisible. (b) Any gang toggle blinded that room for ~20 min;
+    script.restore_power runs on every coming_home and touched mbr_down_2_power and
+    ct_down_power_1/2 today, so a node dropping within ~5 min of a coming-home went
+    unreported. (c) The post-restart exclusion in failure mode (2) above. The
+    2026-08-04 power-cycle invariant never needed 20 min or even 5: a SUCCESSFUL cycle
+    returns the node to on/off, so the state-eq-unavailable selectattr below drops it
+    regardless of the gang gate. 5 min is kept purely as a settle margin.
+
     MT uses both MT gangs and CT uses both CT gangs because neither gang->down mapping
     is proven, pair feeds pair. MBR uses both mbr_down_2_power and mbr_down_3_power.
     UNMAPPED FEEDS, no diagnosis claimed anywhere: mt_down_1, mbr_down_1, corridor
@@ -913,10 +972,11 @@
       {%- set ns = namespace(down=[]) -%}
       {%- set ceiling = now() - timedelta(minutes=15) -%}
       {%- set floor = now() - timedelta(minutes=20) -%}
+      {%- set gang_floor = now() - timedelta(minutes=5) -%}
       {%- for g in watch_groups -%}
         {%- if expand(g.gangs)
                | selectattr('state', 'eq', 'on')
-               | selectattr('last_changed', 'lt', floor)
+               | selectattr('last_changed', 'lt', gang_floor)
                | list | count == (g.gangs | count) -%}
           {%- set ns.down = ns.down + (expand(g.nodes)
               | selectattr('state', 'eq', 'unavailable')
@@ -955,7 +1015,7 @@
         {% if unmapped_new != '' %}Feed gang is UNMAPPED for {{ unmapped_new }}, so a
         wall-gang cut is not excluded there -- check the switch as well as the network.
         {% endif %}{% if offline_new != unmapped_new %}Nodes in rooms with mapped gangs
-        (MT/CT/MBR) had those gangs on 15+ min, so those are Matter drop-outs rather
+        (MT/CT/MBR) had those gangs on 5+ min, so those are Matter drop-outs rather
         than wall cuts. {% endif %}Whole driver fleet unavailable right now:
         {{ fleet_down if fleet_down != '' else 'none' }}.
   mode: single
@@ -1041,9 +1101,34 @@
     Deliberately NOT included: a context.user_id is none clause -- that would also stop
     voice/app offs arming the override, a behaviour change Keith has not asked for.
 
+    SCOPE -- what this guard does NOT cover (added 2026-08-06, reviewer F7). (a) It is a
+    point-in-time snapshot of states.automation/states.script, not a causal trace. A
+    script whose light-off is its FINAL step and which has been running more than ~5 s
+    writes its own terminal state with a fresh context, so by the time this condition
+    evaluates, that run''s context id is no longer the one in states.script and the off
+    would sail through. script.leaving_home is caught today only because it ran ~61 s
+    with the MT offs happening mid-run. If any script''s mode or step order changes so
+    that a light-off becomes its last act, this hole reopens silently. (b) The DOMINANT
+    cause of MT off-switching -- the hub-side Aqara rule, ~69% of the room''s offs --
+    arrives with a fresh context, a null parent, a null user and no matching automation
+    or script entity. It passes this guard and arms the override exactly as it did
+    before. That is unchanged and is not what this fix was for; HA cannot see or stop
+    the hub, and the agreed direction for it is REQ-HOUSE-019, not this rule.
+
     Known and accepted: the rule fires once per light, so a 4-light group off spawns up
     to 4 runs and mode: single drops the overlaps with a log warning. Harmless --
-    timer.start would only restart the same hour. mode is deliberately unchanged.'
+    timer.start would only restart the same hour. mode is deliberately unchanged and no
+    max_exceeded key is added, so the warnings keep showing up in the log as a forensic
+    signal that several MT lights went off together with no HA-visible cause.
+
+    2026-08-06 CORRECTION to that last point: the 2026-08-05 reasoning claimed the new
+    guard leaves the warning frequency unchanged. It is the other way round. HA
+    evaluates an automation''s conditions in async_trigger and only calls
+    Script.async_run if they pass, and the "Already running" warning is emitted inside
+    async_run -- so a stricter condition means FEWER runs reach the script and fewer
+    warnings. The guard reduces the noise, which makes keeping the warnings as a signal
+    a stronger call, not a weaker one. The decision (mode: single, no max_exceeded) is
+    unchanged; only the reasoning was wrong.'
   triggers:
   - trigger: state
     entity_id:
