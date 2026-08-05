@@ -508,29 +508,43 @@
   mode: single
 - id: '1785960000003'
   alias: Kitchen - Downlights off when kitchen empty
-  description: Runs all day. Both kitchen strips off for 3 min means the hub-side FP2
-    sees nobody, so switch off the dumb downlights regardless of how they were turned
-    on. Guest/movie modes are LR-only (Keith 2026-08-04) and do not gate this.
+  description: Runs all day. Both kitchen strips off means the hub-side FP2 sees
+    nobody, so switch off the dumb downlights regardless of how they were turned on.
+    Guest/movie modes are LR-only (Keith 2026-08-04) and do not gate this. 2026-08-05
+    - the flat 3-min grace became time-dependent at Keith's request. If the room went
+    empty inside 19:00-21:30 the downlights were motion-lit by the presence rule, so
+    2 min of vacancy is enough. Outside that window the downlights are normally turned
+    on deliberately by a person, so they get 5 min before this rule intervenes. The
+    clock starts when the STRIPS go off, not when the person leaves - the FP2's own
+    hold adds roughly 20-60 s on top (measured 2026-08-05), so 2 min here is about
+    2.5-3 min in the room. The window is judged from the moment the room went empty
+    (the later of the two strips' last_changed), not from evaluation time, so a visit
+    that ends at 21:29 still gets the 2-min treatment instead of being bumped to 5 min
+    by the boundary. Both the 2-min and 5-min edges are triggers - an edge-triggered
+    rule cannot recover a lost edge, and the /5 sweep is the reload/restart backstop.
   triggers:
   - trigger: state
-    entity_id: light.kitchen_strip_1
+    entity_id:
+    - light.kitchen_strip_1
+    - light.kitchen_strip_2
     to: 'off'
-    for: 00:03:00
+    for: 00:02:00
   - trigger: state
-    entity_id: light.kitchen_strip_2
+    entity_id:
+    - light.kitchen_strip_1
+    - light.kitchen_strip_2
     to: 'off'
-    for: 00:03:00
+    for: 00:05:00
   - trigger: time_pattern
     minutes: /5
   conditions:
-  - condition: state
-    entity_id: light.kitchen_strip_1
-    state: 'off'
-    for: 00:03:00
-  - condition: state
-    entity_id: light.kitchen_strip_2
-    state: 'off'
-    for: 00:03:00
+  - condition: template
+    value_template: "{% set s1 = states.light.kitchen_strip_1 %}\n{% set s2 = states.light.kitchen_strip_2\
+      \ %}\n{% if s1 is none or s2 is none or s1.state != 'off' or s2.state != 'off'\
+      \ %}\n  false\n{% else %}\n  {% set vacated = [s1.last_changed, s2.last_changed]\
+      \ | max %}\n  {% set lv = vacated | as_local %}\n  {% set mins = lv.hour * 60\
+      \ + lv.minute %}\n  {% set req = 120 if 1140 <= mins < 1290 else 300 %}\n  {{\
+      \ (now() - vacated).total_seconds() >= req }}\n{% endif %}\n"
   - condition: or
     conditions:
     - condition: state
