@@ -160,58 +160,64 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Status:** Partially delivered (2026-08-04 — 2 of 13 bridged, see REQ-LR-006;
   the remaining 11 still Awaiting hardware/bridging by Keith).
 
-### REQ-LR-006 — The two bridged feature-wall downlights join every automation that affects living-room lights
+### REQ-LR-006 — Feature-wall downlights: in the departure/night commands now; full LR integration deferred until the rest bridge
 
 - **Stated:** 2026-08-04 (~21:15), Keith: "I'm having issues adding the rest of the
   lights. since these 2 are added, get the master agent to orchestrate all agents
   to integrate these lights to all the automations that impacts the living room
-  lights."
-- **Behaviour:** The two feature-wall downlights that made it into the smart-home
-  system tonight must take part in everything the system does to the living-room
-  lights — switched on/off, swept, and defended exactly like the strips, wherever a
-  living-room lighting rule applies. Concretely: `light.living_room_lr_down_fw_1`
+  lights." Scope NARROWED by Keith the same night (~22:55, structured Q&A): "wait
+  for the rest of the lights to be added. for now, just add it to the leaving
+  home, good night automations."
+- **Behaviour:** For now, the two feature-wall downlights are switched off by the
+  leaving-home and good-night commands; everything else about wiring them into
+  the living room's automatic lighting waits until the remaining lights are
+  connected. Concretely: `light.living_room_lr_down_fw_1`
   and `_2` ("LR_Down_FW_1/2", the living-room FEATURE WALL downlights) were bridged
   via the M3 Matter bridge at ~19:56/19:57 local on 2026-08-04 — the first 2 of the
   13 Aqara-app-only LR downlights (REQ-LR-005, which stays open for the other 11).
   Same Smart Dimmable LED Driver family as the toilet downs;
   `power_on_behaviour` `on` on arrival (compliant with REQ-HOUSE-010 — leave it
-  ON). The exact automation set is being determined by the analyst/architect this
-  session; whatever is built must keep the standing LR constraints intact: the
-  camera may only HOLD lights on except via the sanctioned replica path
-  (REQ-LR-002/003, including its optical-holdoff logic — two more optical sources
-  in the camera's view), and Movie/Guest mode gates stay LR-only per
-  REQ-HOUSE-014. Known unknowns at record time, all constraints on the design:
-  the feeding wall gang(s) are UNIDENTIFIED (no LR `*_power` entities exist —
-  possibly among the unrenamed `aqara_wall_switch_h1_pro_*` gangs), so the ghost
-  escalation can give these lights repeat-off only, no gang cut; which physical
-  fixture is FW_1 vs FW_2 is unconfirmed (their `button.*_identify` entities can
-  settle it); and hub-side control is still live — BOTH lights turned on together
-  at 21:04 local with no HA-visible cause, so Aqara-app rules or a wall control
-  still drive them outside HA's sight.
-- **Why / trade-offs:** First slice of closing the REQ-LR-005 gap — every wired
-  fixture is one fewer light the away sweep, ghost defence, and departure/night
-  commands silently miss. Trade-offs inherit from the unknowns above: until the
-  feed gangs and hub-side rules are found, these two can be relit or cut by the
-  hub/wall outside HA's view, and no power-cut remediation is possible.
-- **Delivered by:** implementation in flight this session — the full pipeline
-  (analyst → architect → developer → reviewer → tester) is running; exact touch
-  points to be determined by the analyst/architect and verified here at the
-  post-commit Sync pass. Candidate touch points named at record time (UNVERIFIED —
-  a candidate list, not a design):
+  ON). Current scope: the pair joins the `script.leaving_home` and
+  `script.good_night` off-lists, PLUS one deliberate defensive measure (not scope
+  creep): both FW lights join the two optical-holdoff `max()` templates — the
+  camera replica's 45 s holdoff (REQ-LR-003) and the coming-home welcome's
+  (REQ-HOUSE-005) — so an FW light change (good_night's own off, a voice/app
+  command, or a hub-side rule) cannot read as camera motion and false-trigger
+  those rules; same class as the 2026-08-03 strips fix. DEFERRED until the
+  remaining 11 bridge (tied to REQ-LR-005's completion): the motion on-rule/ladder
+  (including the architect's accent-vs-ladder brightness question, T3 — closed as
+  "deferred with the rest"), the LR off-rule, the away lights-off backstop, and
+  the ghost-escalation watch. Movie Mode actively switching the pair off is its
+  own requirement — REQ-LR-007. Standing constraints for the deferred design when
+  it resumes: the camera may only HOLD lights on except via the sanctioned replica
+  path (REQ-LR-002/003), and Movie/Guest mode gates stay LR-only (REQ-HOUSE-014).
+  Known unknowns: the feeding wall gang(s) are UNIDENTIFIED (no LR `*_power`
+  entities exist — possibly among the unrenamed `aqara_wall_switch_h1_pro_*`
+  gangs), so any future ghost-escalation coverage is repeat-off only, no gang cut;
+  which physical fixture is FW_1 vs FW_2 is unconfirmed (their `button.*_identify`
+  entities can settle it); and hub-side control is still live — BOTH lights turned
+  on together at 21:04 local with no HA-visible cause, so Aqara-app rules or a
+  wall control still drive them outside HA's sight.
+- **Why / trade-offs:** First slice of closing the REQ-LR-005 gap. Keith chose to
+  defer full integration rather than design the LR lighting twice — the accepted
+  cost is that until the rest bridge, the FW pair is OUTSIDE the away sweep and
+  ghost defence (a hub-side or ghost turn-on while away stays on), outside the
+  motion rules, and can be relit or cut by the hub/wall outside HA's view with no
+  power-cut remediation possible.
+- **Delivered by:** implementation in flight this session (narrowed scope;
+  ha-developer working now, commit to follow; verified here at the post-commit
+  Sync pass). In-flight touch points:
 
-  | id / entity | alias | candidate role |
+  | id / entity | alias | role (in flight) |
   |---|---|---|
-  | `1781712894495` | LR - Strips on when dark + motion | on-rule/ladder coverage |
-  | `1785960000001` | LR - Strips on from camera motion (replica) | replica path + optical holdoff over the new fixtures |
-  | `1781712910632` | LR - Strips off after no motion 1 min | off-rule coverage |
-  | `1786104000001` | House - Lights off backstop while away | LR block of the away sweep |
-  | `1786190000001` | House - Away ghost light escalation (power cut) | repeat-off-only watch (no gang known) |
-  | `1786026600001` | House - Coming home welcome (LR camera) | strip-change holdoff interactions |
-  | `script.leaving_home` / `script.good_night` | Leaving Home / Good Night | departure/night light cuts |
+  | `script.leaving_home` | Leaving Home | FW pair in the departure light cut |
+  | `script.good_night` | Good Night | FW pair in the night light cut |
+  | `1785960000001` | LR - Strips on from camera motion (replica) | FW pair added to the 45 s optical-holdoff `max()` template (defensive only) |
+  | `1786026600001` | House - Coming home welcome (LR camera) | FW pair added to the welcome's 45 s holdoff `max()` template (defensive only) |
 
 - **Status:** Partially delivered (2026-08-04 — both entities bridged and live;
-  automation wiring in flight this session; Sync pass to follow the implementing
-  commit).
+  scope narrowed by Keith ~22:55; the narrowed wiring is in flight this session,
+  Sync pass to follow; the full LR integration is deferred pending REQ-LR-005).
 - **Open questions:**
   - Feed wall gang(s) unidentified — no LR `*_power` entities exist. Close-out: the
     resumed walkaround (or a natural single-gang event) identifies the feed(s);
@@ -224,11 +230,15 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     HA only partially; HA rules and hub rules will overlap until the hub side is
     mapped or removed. Close-out: Keith inventories/removes the Aqara-app rules for
     the pair, or they are documented as deliberate hub-side behaviour.
-  - Entity_ids carry a doubled prefix (`living_room_lr_down_fw_1`) and the friendly
-    names are raw — a rename/area pass is expected. Entity_ids are frozen slugs and
-    never treated as identity, but the doubled prefix is a standing trap for
-    area-targeted calls until the area assignment is verified. Close-out: rename +
-    area check done (as for MT Down 1 under REQ-MT-003).
+  - ~~Entity_ids carry a doubled prefix and the friendly names are raw — a
+    rename/area pass is expected.~~ CLOSED 2026-08-04 ~22:55 — Keith approved the
+    recommended rename: entity_ids → `light.lr_down_fw_1`/`_2` (a deliberate,
+    sanctioned registry rename while nothing yet references the old doubled-prefix
+    ids), friendly names "Living Room Feature Wall Down 1/2", Living Room area
+    assignment. Being applied in flight; verify at Sync.
+  - Deferred-integration tracker: the motion/off/sweep/ghost design resumes when
+    REQ-LR-005 completes (all 13 bridged). Close-out: REQ-LR-005 delivered and the
+    full-integration requirement recorded (new REQ or this one re-widened).
 
 ### REQ-KITCHEN-001 — Kitchen downlights follow presence (warm-white evenings, off when empty)
 
@@ -241,9 +251,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   G3 exposes no motion sensor to HA — Matter-only pairing). Between 19:00 and 21:30, a
   strip coming on flips the dumb dual-CCT downlights to warm white via a quick
   on-off-on power cycle (500 ms steps) — but only when both downlights are off, so it
-  never blinks a light someone is already using. All day, both strips off for 3 min
-  means the presence sensor sees nobody, and the downlights are switched off however
-  they were turned on. Since 2026-08-04 NEITHER rule gates on Guest Mode or Movie
+  never blinks a light someone is already using. All day, both strips off means the
+  presence sensor sees nobody, and the downlights are switched off however they were
+  turned on — after 2 min if the kitchen emptied inside 19:00-21:30, after 5 min at
+  any other time (see REQ-KITCHEN-002; it was a flat 3 min until 2026-08-05). Since
+  2026-08-04 NEITHER rule gates on Guest Mode or Movie
   Mode — those modes are living-room-only (REQ-HOUSE-014); the kitchen stays fully
   automatic even with guests in the house. (Before 2026-08-04, Guest Mode disabled
   both rules — that gating was removed in commit `71f38e6`.)
@@ -264,7 +276,51 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `1785960000003` | Kitchen - Downlights off when kitchen empty | all-day off-rule with 5-min sweep |
 
 - **Status:** Active (verified enabled 2026-08-04, including live read-back after
-  the guest-gate removal).
+  the guest-gate removal). Off-delay superseded by REQ-KITCHEN-002 on 2026-08-05.
+
+### REQ-KITCHEN-002 — Kitchen off-delay is shorter when the lights were motion-lit
+
+- **Stated:** 2026-08-05 (~22:30), Keith: "for the timings between 7pm to 9.30pm,
+  since they are triggered by motion, there is no need to keep them on for 4 minutes
+  without motion, maybe 2 minutes without motion, we can proceed to turn off. As for
+  the timing outside of motion triggered timing, we can keep it to 5 minutes, because
+  during these times, usually people trigger the lights on, so we can leave it to 5
+  minutes, no motion before you jump in to turn off the dumb kitchen downlights."
+- **Behaviour:** How long the kitchen downlights wait after the room goes empty
+  depends on WHY they are on. Inside 19:00-21:30 the evening presence rule
+  (`1785960000002`) lit them automatically, so 2 minutes of vacancy is enough to turn
+  them off. Outside that window nothing lights them automatically — a person switched
+  them on deliberately — so they get 5 minutes. The window is judged from the moment
+  the kitchen went empty (the later `last_changed` of the two strips), not from when
+  the rule happens to evaluate, so a visit ending at 21:29 still gets the 2-min
+  treatment rather than being bumped to 5 min by the boundary. 19:00 is inclusive and
+  21:30 exclusive, matching the on-rule's window exactly. Both the 2-min and the
+  5-min vacancy edges are triggers, plus the REQ-HOUSE-011 `/5` sweep.
+- **Why / trade-offs:** Keith's stated aim — stop the dumb downlights burning in an
+  empty kitchen for longer than they need to when nobody chose to switch them on.
+  Two consequences were measured against 7 evenings of history (2026-07-29 to
+  08-05) and are ACCEPTED:
+  1. **The clock starts late.** It counts from the STRIPS going off, not from the
+     person leaving; the hub-side FP2 adds its own hold of roughly 20-60 s first.
+     So "2 min" is about 2.5-3 min in the room — which is why Keith perceived the
+     old 3-min setting as 4 minutes.
+  2. **More wrongful cuts.** In the 19:00-21:30 window, vacancy gaps that ended with
+     someone coming straight back happened ~1.7 times per evening at 3 min and
+     ~2.9 times per evening at 2 min. Each one is visible: the downlights go off,
+     then the presence rule power-cycles them back on (on-off-on, 500 ms steps), so
+     it reads as a flash rather than a silent relight. If that starts to grate, 2.5
+     min (`150`) is the obvious middle setting — change the `req` value in the
+     rule's condition template, not a `for:` duration.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785960000003` | Kitchen - Downlights off when kitchen empty | 2-min and 5-min vacancy edge triggers; window+duration decided in a condition template |
+
+- **Status:** Active — shipped 2026-08-05, `check_config` valid, automations
+  reloaded, live read-back of the loaded triggers and condition template confirmed,
+  condition template rendered against live entities, and the 19:00/21:29/21:30
+  boundaries unit-checked (19:00→120 s, 21:29→120 s, 21:30→300 s).
 
 ### REQ-STUDY-001 — Study strips on motion when dark; off when empty or bright
 
@@ -913,7 +969,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `1785902400002` | MT - Lights off after no motion 15 min | sweep + 15-min hold |
   | `1781712910632` | LR - Strips off after no motion 1 min | sweep + P2/camera holds |
   | `1781929450900` | BR3 - Spots off after no motion 5 min | sweep + 5-min camera hold |
-  | `1785960000003` | Kitchen - Downlights off when kitchen empty | sweep + 3-min strip hold |
+  | `1785960000003` | Kitchen - Downlights off when kitchen empty | sweep + 2-min/5-min strip hold (REQ-KITCHEN-002) |
 
 - **Status:** Active (verified enabled 2026-08-04).
 
@@ -1223,7 +1279,7 @@ is the live BR3 on-rule). Key on the YAML `id:`.
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
 | `1785960000002` | Kitchen - Downlights warm white on presence (evening) | yes | REQ-KITCHEN-001 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
-| `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-HOUSE-011 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
+| `1785960000003` | Kitchen - Downlights off when kitchen empty | yes | REQ-KITCHEN-001, REQ-KITCHEN-002, REQ-HOUSE-011 (guest gate removed 2026-08-04 per REQ-HOUSE-014) |
 | `1781929421495` | BR3 - Spots on when motion + dark | yes | REQ-BR3-001 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1781929450900` | BR3 - Spots off after no motion 5 min | yes | REQ-BR3-002, REQ-HOUSE-011 |
 | `1786025520001` | MT - Start override timer on manual off (day only) | yes | REQ-HOUSE-012, REQ-MT-003 (watches Down 1) |
