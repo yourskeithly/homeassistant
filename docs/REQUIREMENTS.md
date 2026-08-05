@@ -31,7 +31,10 @@ retired-automations subtable — deleted automations move there, never silently 
   behind it: a wall press, the Aqara hub, or the device doing it by itself. HA can
   tell these apart from its own actions (with a caveat — see REQ-HOUSE-012).
 - **latch** — a switch a person flips deliberately to tell the house something
-  ("I am still in here"), rather than to control a light (REQ-HOUSE-019).
+  ("I am still in here"), rather than to control a light (REQ-HOUSE-019). Two safety
+  nets go with it: a **hard cap** (the latch lets go after a fixed time no matter what,
+  so a forgotten switch can't burn all day) and a **vacancy release** (the latch lets go
+  early if the room has been quiet for long enough that nobody can plausibly be in it).
 - **ziptrack** — a motorised outdoor blind (LR and MBR balconies).
 - **strip / downlight / spot** — the three kinds of lights: LED strips, recessed
   ceiling downlights, and ceiling spotlights.
@@ -422,8 +425,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   cancelled it, leaving the lights on 50+ min.
 - **Why / trade-offs:** Keith accepted that the ceiling-mounted PIR cannot see a
   motionless seated person and that ~half of visits (per the prior 8 days of history)
-  will go dark mid-visit at this timeout — a wave relights instantly. The MT
+  will go dark mid-visit at this timeout — a wave relights instantly, measured at
+  2–12 s from the ceiling mount on 2026-08-05 (19:57:27 and 20:27:00). The MT
   deliberately uses 15 min instead; do not copy this value there.
+  This 4-minute value is UNCHANGED by Keith's 2026-08-05 decision to put the
+  human-asserted occupancy latch in this room too (REQ-HOUSE-019): the latch holds the
+  off-rule back while it is held, it does not alter the timeout.
 - **Delivered by:**
 
   | id | alias | role |
@@ -452,7 +459,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Why / trade-offs:** A motion edge re-applies the ladder over manual/S100
   per-light tweaks mid-visit — accepted for partial-on recovery. Keith confirmed the
   Aqara app has no MT rules; the "random" MT behaviour of 2026-08-02 was manual S100
-  presses.
+  presses. **CONTRADICTED 2026-08-05 — that "no MT rules" statement no longer holds.**
+  Evidence: on 2026-08-05 all three MT downlights went off together inside ~232 ms with
+  no HA cause at 21:40:28, **while HA's own MT occupancy sensor still read `on`**, and
+  the same all-three-inside-~300 ms shape recurs at 00:15:36, 01:01:25, 02:56:31 and
+  05:33:30, each roughly 30 s from an HA occupancy edge with the sign of the offset
+  flipping. That points to a second, independent PIR hold — believed an Aqara-app rule
+  on the hub's own occupancy (unverified — not visible in HA; source is the timing and
+  the absence of any HA context). Recorded in full under REQ-HOUSE-019, Finding 2.
 - **Delivered by:**
 
   | id | alias | role |
@@ -460,6 +474,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `1781711024405` | MT - Lights on when dark + motion | on-rule, ladder, night LED gate, override gate |
 
 - **Status:** Active (verified enabled 2026-08-04).
+- **Open questions:**
+  - **Is there a hub-side Aqara rule on the master toilet after all?** The timing
+    evidence above says yes and contradicts Keith's 2026-08-02 statement. Close-out:
+    Keith looks in the Aqara app, and either deletes the rule (which is also the only
+    real fix for the mid-shower blackouts, REQ-HOUSE-019) or reports that none exists,
+    in which case the ~30 s all-three offs need another explanation.
 
 ### REQ-MT-002 — Master-toilet lights off after 15 minutes empty
 
@@ -478,22 +498,34 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   DO start it — corrected 2026-08-05, see REQ-HOUSE-012.
 - **Why / trade-offs:** The PIR cannot see the shower or a seated person and went
   quiet up to 19.5 min during real visits; at 15 min occasional lights-off on a long
-  shower is explicitly accepted (restated to Keith at the change). If that grates,
-  restore 25 min or add a second presence signal (humidity or mmWave) before
-  shortening again — that second-signal route is what Keith's 2026-08-05 LED-latch
-  proposal (REQ-HOUSE-019) substitutes a human press for, at no hardware cost.
-  Measured 2026-08-05 (7 days of history): 15 min is the KNEE — the shortest timeout
-  with zero wrongful offs, with only ~3.7 min/day of lit time removable by shortening
-  it. 15 minutes of quiet is unreachable INSIDE an occupied block (today's 74-min and
-  107-min burns had maximum internal gaps of 6.9 and 11.7 min) but plentiful between
-  visits (108 gaps ≥15 min in 7 days); the rule fires 6.65×/day.
+  shower is explicitly accepted (restated to Keith at the change).
+  **The timeout question is CLOSED at 15 minutes as of 2026-08-05.** The tester's
+  7-day counterfactual makes 15 min the KNEE — the shortest timeout with ZERO wrongful
+  offs, with only ~3.7 min/day of lit time even removable by shortening it. 15 minutes
+  of quiet is unreachable INSIDE an occupied block (2026-08-05's 74-min and 107-min
+  burns had maximum internal gaps of 6.9 and 11.7 min) but plentiful between
+  visits (108 gaps ≥15 min in 7 days); the rule fires 6.65×/day. The lever is the
+  human-asserted occupancy latch (REQ-HOUSE-019), not the number.
+  Superseded by that closure, and NOT to be reopened without new evidence: the earlier
+  "if that grates, restore 25 min", the 25-minute proposal itself, the A1–A5 option set
+  put to Keith, and the note "add a second presence signal (humidity or mmWave) before
+  shortening again". Keith's LED latch (REQ-HOUSE-019) is the second presence signal,
+  at no hardware cost.
 - **Delivered by:**
 
   | id | alias | role |
   |---|---|---|
   | `1785902400002` | MT - Lights off after no motion 15 min | sole off-rule + sweep |
 
-- **Status:** Active (verified enabled 2026-08-04).
+- **Status:** Active (verified enabled 2026-08-04). Value fixed at 15 min, closed
+  2026-08-05.
+- **Open questions:**
+  - **The rule's own `description:` in `automations.yaml` is now out of date** — it
+    still says "restore 25 min or add a second presence signal (humidity sensor or
+    mmWave) before shortening again", all of which the 2026-08-05 closure supersedes.
+    This document does not edit config. Close-out: whoever owns config (ha-developer,
+    via the orchestrator) rewrites that description to say 15 min is the measured knee
+    and the latch is the lever, and the change is noted here.
 
 ### REQ-MT-003 — MT Down 1 (newly bridged) joins every master-toilet automation and defence
 
@@ -1438,9 +1470,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     not in it); the source is Keith. Close-out: confirmed from the Aqara app, or a
     bridging attempt settles it.
 
-### REQ-HOUSE-019 — A hand-pressed toilet LED means "I am still in here" (occupancy latch, both toilets) — [STATED 2026-08-05 — NOT DESIGNED, NOT BUILT]
+### REQ-HOUSE-019 — A hand-pressed toilet LED means "I am still in here" (occupancy latch, both toilets) — [DECIDED AND DESIGNED 2026-08-05 — NOT BUILT]
 
-- **Stated:** 2026-08-05 (~23:15), Keith, verbatim: "How about we take the human press
+- **Stated (1 of 2 — the original proposal):** 2026-08-05 (~23:15), Keith, verbatim: "How about we take the human press
   as the MT_LED turning on as an indicator of the override timer? ie, when I want to
   shower and i dont want the lights to off mid shower, I will turn on the MT_LED
   switch manually as an indicator. And to indicate that I have leave the shower, I
@@ -1449,16 +1481,50 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   automatically. unless you have a way around it. if not, the downlights
   automatically triggering on is good enough for both toilets." Said in response to
   being shown that day's master-toilet evidence (see Why / trade-offs).
-- **Behaviour (agreed in principle — NOTHING is designed or built):** Switching a
+- **Stated (2 of 2 — the decision, and the one that governs):** 2026-08-05 (~23:59),
+  Keith. He was offered four options — (a) build it in the MASTER TOILET ONLY
+  (ha-architect's recommendation), (b) fix only the redundant-`turn_on` bug and build
+  no latch, (c) build it in BOTH toilets with the full latch design, (d) design it and
+  build nothing. **Keith chose (c): both toilets, the full latch design, including the
+  relight leg.** This was chosen AGAINST ha-architect's explicit recommendation, with
+  the CT regression risk stated to him in advance and in the terms recorded under
+  "The advice Keith overrode" below. **This entry exists so that a future session does
+  not re-litigate the choice or quietly "correct" it back to MT-only: the decision was
+  taken with the counter-evidence in hand, and it is Keith's to take.**
+- **Behaviour (DECIDED and DESIGNED — nothing is built yet):** Switching a
   toilet's LED on by hand is to mean "I am in here, do not switch the lights off";
   switching it off by hand is to mean "I have left, the normal timeouts resume." It
   applies to BOTH toilets — the master toilet and the common toilet — with one
-  mechanism. It is a deliberate human signal, not a sensor reading: the house treats
+  mechanism, ported per-room with different numbers. It is a deliberate human signal,
+  not a sensor reading: the house treats
   a person's press as evidence of occupancy that its motion sensor cannot supply.
   Keith has ACCEPTED the stated cost — that the LED would no longer be switched on
   automatically by the motion rule — and says downlights-only automatic lighting is
   good enough for both toilets if the cost cannot be avoided; he explicitly asked
-  whether there is a way around it (open question below). What this requirement does
+  whether there is a way around it (open question below).
+  The agreed parameters, per room:
+
+  | | Master toilet | Common toilet |
+  |---|---|---|
+  | Latch switch | `light.mt_led` | `light.ct_led` |
+  | Hard cap (latch expires regardless) | `02:00:00` | `00:45:00` |
+  | Vacancy release (quiet time with the latch held before it lets go) | `00:30:00` | `00:12:00` |
+  | Stated basis | the MT design's own figures | 3× the room's 4-min timeout (REQ-CT-002) |
+
+  The CT numbers are ha-architect's stated port, deliberately tighter than the MT's
+  because the CT's timeout and its visits are shorter; the MT numbers are the ones that
+  port was scaled from. Both are recorded here as the AGREED values — an implementer
+  who wants different ones must come back to Keith. (Only the CT's basis was stated in
+  those terms; the MT's 2 h / 30 min are recorded as given, not as a derived rule.)
+  Three things the design must do, all decided:
+  1. **Hold off the off-rule** while the latch is held (the room's own off-rule and the
+     `/5` sweep leg of it, REQ-HOUSE-011).
+  2. **Release** on any of: a hand-pressed LED-off, the hard cap expiring, or the
+     vacancy release maturing.
+  3. **Relight leg (explicitly included in Keith's choice):** if the room's lights go
+     off while the latch is held and HA did not do it, HA switches them back on. See
+     the hub-rule finding below for what this can and cannot achieve.
+  What this requirement does
   NOT say, and must not be read as saying:
   - It is NOT the existing `timer.mt_manual_override` (REQ-HOUSE-012) under a new
     name. That timer means "I switched the lights OFF by hand, do not relight me";
@@ -1470,6 +1536,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   - Only a HUMAN (or otherwise device-originated) LED-on may arm the latch. HA's own
     LED turn-ons — the motion on-rule's, a script's, a sweep's — must not arm it, or
     the house would be latching itself on.
+  **Hard requirement, now unconditional (was conditional when this entry was first
+  written): the house must NEVER send a `light.turn_on` to a toilet LED that is
+  already on.** The toggle behaviour is confirmed real — see "Finding 1" under Why —
+  and it is a prerequisite for the latch working at all: without the guard, Keith
+  presses the LED on to assert "I'm showering", the on-rule re-fires on his next
+  movement, sends a redundant `turn_on`, and the device toggles itself OFF, dropping
+  the latch mid-shower. Every LED branch that can fire at a moment the LED may already
+  be on must be guarded on the LED actually being off.
   What makes it implementable at all (verified 2026-08-05): a manual/hub state change
   is now RELIABLY DETECTABLE — a state row whose `context_id` is not shared by any
   `call_service` event is device-originated. That test was validated this session
@@ -1504,105 +1578,146 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     15.4/day — and the 15-min rule genuinely fires 6.65 times/day. It fired only 3
     times today because something else had already switched the lights off before the
     gap matured (see the hub-rule finding below).
-  - Shortening the timeout is demonstrably NOT where the win is. The tester's
+  - Shortening the timeout is demonstrably NOT where the win is, and **the MT timeout
+    question is now CLOSED at 15 minutes** (2026-08-05). The tester's
     counterfactual over 7 days makes 15 min the knee: it is the shortest timeout with
     ZERO wrongful offs, and at 15 min only ~3.7 min/day of lit time is even removable
-    by a shorter timeout. The latch, not the timeout, is the lever.
+    by a shorter timeout. The latch, not the timeout, is the lever. See REQ-MT-002 for
+    what this supersedes.
+  **The advice Keith overrode (recorded verbatim in substance, 2026-08-05 ~23:59).**
+  ha-architect recommended building the latch in the MASTER TOILET ONLY and leaving the
+  common toilet alone. Keith chose both. The reasoning he overrode, so nobody has to
+  reconstruct it:
+  - **The CT LED is not a spare signal lamp — it is that room's actual working light.**
+    Over the recorded window `light.ct_down_1` was `unavailable` **83.9%** of the time
+    and `light.ct_down_2` **71.0%** (33 separate unavailability windows longer than 30
+    minutes, many of them 8–20 hours), while `light.ct_led` was unavailable **0.0%**.
+    Repurposing it as an override signal is, on this evidence, the highest-regression
+    change available anywhere in the config.
+  - **The whole household presses it, several times a day, from outside the room.**
+    48 parent-less ONs and 41 parent-less OFFs in 10 days (~4–5/day) on the CT LED,
+    versus roughly 1/day on the MT. **44 of those 48 ONs happened while
+    `binary_sensor.ct_p2_occupancy` read `off`** — consistent with the switch plate
+    being outside the door (`light.ct_led` shares Aqara H1 Pro device `158d1015` with
+    `ct_down_power_1`/`_2`). Every one of those presses would arm a latch the presser
+    does not know exists.
+  - **The CT has no shower problem to solve.** Its failure mode is a 4-minute mid-visit
+    blackout that relights in 2–12 s from the ceiling mount (measured 2026-08-05 at
+    19:57:27 and 20:27:00) — a trade-off Keith already looked at and accepted on
+    2026-08-01 (REQ-CT-002).
+  Keith heard all three and chose both toilets with the full design anyway. **That is
+  the decision of record.** The residual risks it carries are listed under "Accepted /
+  known costs" below, not as open questions, because they are accepted, not undecided.
+  **Finding 1 (2026-08-05) — the redundant-`turn_on` toggle is CONFIRMED REAL, and is a
+  standalone bug independent of this requirement.** Census across the whole recorder
+  database: of **25** `turn_on` commands sent to an LED that was already on, **2 ended
+  with the LED off — 8.0%**; of **319** `turn_on` commands sent to a dark LED, **zero**
+  did. The two failures were `light.mt_led` at 2026-08-03 22:34:45 and `light.ct_led`
+  at 2026-08-05 08:19:29. The four downlights never do it across 231 commands, so this
+  is specific to the two `onoff`-only H1 Pro LED gangs. n=25 is small (95% confidence
+  interval roughly 1–26%) but the direction is unambiguous and the dark-LED control
+  group is clean. This is why "never send a redundant `turn_on` to either LED" is now a
+  hard requirement above, and a prerequisite for the latch working at all. It is worth
+  fixing on its own merits even if the latch were never built.
+  **Finding 2 (2026-08-05) — the blackouts Keith wants to stop are NOT caused by any HA
+  automation, and an HA-side latch cannot stop them.** Traced on 2026-08-05: at
+  21:40:28 all three MT downlights went off within 232 ms with no HA cause at all,
+  **while HA's own `binary_sensor.mt_p2_occupancy` still read `on`**; HA only saw
+  occupancy clear at 21:40:57, and the on-rule relit the room at 21:41:33. The same
+  shape recurs at 00:15:36, 01:01:25, 02:56:31 and 05:33:30 — always all three
+  downlights inside ~300 ms, always ~30 s from an HA occupancy edge, with the SIGN of
+  the offset flipping (+31.2, +30.4, −29.6, +29.0 s). A flipping sign rules out HA
+  being the cause and indicates a second, independent PIR hold — an Aqara-app rule
+  running on the hub's own occupancy. This is believed hub-side behaviour (unverified —
+  the rule is not in HA; the source is the timing and the context-less offs).
+  **The consequence, stated plainly: an HA-side latch cannot stop the hub. The relight
+  leg only puts the lights back roughly 5 s later. The real fix is Keith finding and
+  deleting that Aqara-app rule; until he does, this requirement is partial protection
+  by design and Keith knows it.**
   Accepted / known costs, stated by Keith or measured:
   1. The LED stops being switched on automatically (Keith's own words, accepted) —
      downlights-only automatic lighting for both toilets.
   2. It depends on Keith (and the household) remembering to press it, and to press it
-     again on the way out. See open question 1.
-  3. It is a signal only HA can honour. The hub-side Aqara rule described below can
-     still darken the room regardless.
-- **Delivered by:** NOTHING. No automation, script, or helper implements any part of
-  this; no design has been approved and no config has changed. ha-architect was
-  costing the design at the time of writing (2026-08-05 ~23:15). The table below lists
-  the EXISTING components the requirement bears on, so a reader can find them — it is
-  not a delivery table and none of them was changed.
+     again on the way out. Bounded, not eliminated, by the hard cap and the vacancy
+     release in the parameter table above.
+  3. It is a signal only HA can honour. The hub-side Aqara rule (Finding 2) can still
+     darken the room regardless; the relight leg answers it ~5 s late, and only until
+     the hub fires again.
+  4. **CT regression risk, accepted 2026-08-05:** on the evidence above, household
+     members will arm the CT latch several times a day without knowing it, mostly from
+     outside the room, in the one room whose downlights spend most of their life
+     `unavailable`. The 45-minute hard cap and 12-minute vacancy release are what bound
+     the damage. Keith accepted this after being shown it.
+- **Delivered by:** NOTHING YET. The design is decided; no automation, script, or
+  helper implements any part of it and no config has changed as of 2026-08-05 ~23:59.
+  The table below lists the EXISTING components the requirement bears on plus the NEW
+  components the agreed design needs, so a reader can find them — nothing in it has
+  been changed or created.
 
-  | id / entity | alias | relationship (NOTHING CHANGED) |
+  | id / entity | alias | relationship (NOTHING BUILT) |
   |---|---|---|
-  | `light.mt_led` | Master Toilet LED | the proposed MT latch switch (on/off-only device) |
-  | `light.ct_led` | Common Toilet LED | the proposed CT latch switch (on/off-only device) |
-  | `1785902400002` | MT - Lights off after no motion 15 min | the off-rule the latch would have to hold back (REQ-MT-002) |
-  | `1785902400001` | CT - Lights off after no motion 4 min | the off-rule the latch would have to hold back (REQ-CT-002) |
-  | `1781711024405` | MT - Lights on when dark + motion | today switches the LED on automatically — the behaviour Keith accepts losing; also the source of the redundant-`turn_on` hazard below |
-  | `1781709066696` | CT - Lights on when dark + motion | same, for the CT — and today the only reason the CT had any light during the 19.3 h downlight outage |
+  | `light.mt_led` | Master Toilet LED | the MT latch switch (on/off-only device) |
+  | `light.ct_led` | Common Toilet LED | the CT latch switch (on/off-only device) |
+  | `1785902400002` | MT - Lights off after no motion 15 min | the off-rule the latch must hold back (REQ-MT-002); stays at 15 min |
+  | `1785902400001` | CT - Lights off after no motion 4 min | the off-rule the latch must hold back (REQ-CT-002); stays at 4 min |
+  | `1781711024405` | MT - Lights on when dark + motion | today switches the LED on automatically — the behaviour Keith accepts losing; also the source of the redundant-`turn_on` bug (Finding 1) |
+  | `1781709066696` | CT - Lights on when dark + motion | same, for the CT — and on 2026-08-05 the only reason the CT had any light during the 19.3 h downlight outage |
   | `timer.mt_manual_override` | MT Manual Override | the DIFFERENT, existing override (REQ-HOUSE-012) — complementary, must not be conflated |
+  | *(new)* `timer:` helper(s) in `Z:\configuration.yaml` | — | **NOT CREATED.** The latch is held by a timer helper, which lives in `configuration.yaml`, which means the change needs a **full Home Assistant restart — an `automation.reload` will NOT pick it up.** Plan the implementation window accordingly. Whether both toilets share one helper or take one each is an implementation detail not yet recorded (open question below). |
 
-- **Status:** Active as a recorded requirement (2026-08-05) — **NOTHING BUILT**:
-  stated and accepted in principle by Keith, not designed, not approved, not
-  implemented. No behaviour in the house has changed.
-- **Open questions:** (all genuinely open — Keith has answered none of them)
-  - **What happens if he forgets to switch the LED off?** With no backstop the lights
-    stay on indefinitely — exactly the 2 h+ burn observed today. The design needs
-    either a maximum latch duration or a vacancy-based release. Close-out: Keith
-    picks a backstop (or accepts unbounded) and it is recorded here.
-  - **CT REGRESSION RISK — the most important one.** Today the CT downlights were
-    `unavailable` for 19.3 hours (a Matter node drop with the gangs still powered;
-    they returned at ~23:00 local, verified live), and `light.ct_led` was the ONLY
-    operable light in that room. The CT on-rule auto-lights the LED, which is why the
-    room had any light at all. If the LED becomes manual-only, a repeat of today
-    leaves the common toilet completely DARK on motion. Both on-rules already contain
-    an escape of the right shape — the LED fires anyway when all of the room's
-    downlights read `unavailable`/`unknown` — but today that escape was not what saved
-    the CT (it is inside the night branch; in day hours the LED simply always fires).
-    Whether that escape survives, is widened, and how it coexists with the LED being
-    an override signal, is a design question. Close-out: ha-architect rules on it and
-    the answer is recorded here.
-  - **Does the latch also suppress the `/5` sweep** (REQ-HOUSE-011), or only the
-    motion-edge off? The sweep is what makes off-rules reload-proof and ghost-proof;
-    a latch that ignores it would be defeated within 5 minutes. Close-out: decided in
-    the design and recorded.
-  - **"Unless you have a way around it"** — Keith asked whether the LED can still be
-    switched on automatically while also serving as the human latch. Close-out:
-    ha-architect answers yes (with the mechanism) or no, and Keith's fallback
-    ("downlights automatically triggering on is good enough") stands.
+- **Status:** **Decided and designed 2026-08-05 — NOT IMPLEMENTED.** Keith chose the
+  both-toilets option with the full design including the relight leg; the parameters
+  above are agreed. Nothing is built, no house behaviour has changed, and the
+  implementation is QUEUED: ha-developer is mid-flight on a separate batch (override-timer
+  guard, lux fallback, offline-alert coverage) and the latch is behind it. This entry
+  moves to `Active` only when the automations and the timer helper(s) actually ship.
+- **Open questions:** (the CT-scope, backstop, toggle-hazard and timeout questions that
+  stood here on 2026-08-05 ~23:15 are all CLOSED — see the closed list at the end)
+  - **Does the LED still get switched on automatically, and how does the CT stay lit
+    when its downlights drop?** Keith's "unless you have a way around it" was answered
+    in principle by the context test (a device-originated LED-on arms the latch; HA's
+    own does not), which would let the on-rule keep lighting the LED — but the exact
+    shape ha-architect settled on was not relayed to this document, and it interacts
+    with the redundant-`turn_on` guard (the on-rule may only touch the LED when the LED
+    is off). This matters most in the CT: on 2026-08-05 its downlights were
+    `unavailable` for 19.3 hours (Matter node drop, gangs still powered; back at ~23:00
+    local, and confirmed `on` again at 23:27) and the auto-lit LED was the only light
+    that room had. Both on-rules do already contain an escape of the right shape — the
+    LED fires anyway when all the room's downlights read `unavailable`/`unknown` — but
+    it sits inside the night branch, and in day hours the LED simply always fires.
+    Close-out: ha-architect's design detail is recorded here before implementation
+    starts.
   - **Night interaction.** Between 23:00 and 06:00 the LED is deliberately kept off as
     too bright, with the downlights' 12% tier as the whole night light (REQ-MT-001 /
     REQ-CT-001). A manual LED-on at 03:00 is Keith's choice to make, but what the
     house then does — leave it on, or re-apply the night rule at the next motion —
     needs stating. Close-out: Keith states it.
-  - **Does the CT need this as urgently as the MT?** The CT runs a 4-minute timeout
-    with a documented, accepted trade-off of mid-visit blackouts (REQ-CT-002); Keith
-    asked for the latch in both rooms in one breath. Close-out: Keith confirms both
-    rooms, or scopes it to the MT first.
-  - **HAZARD: a redundant `light.turn_on` may have TOGGLED an LED OFF.** At
-    2026-08-05 08:19:29.250 `light.ct_led` went **off** carrying the context of
-    `1781709066696` (CT on-rule) — a rule whose only LED action is `light.turn_on`
-    (`Z:\automations.yaml` lines 131–134); its run at 08:19:28.759 sent a redundant
-    `turn_on` to an already-on LED and the LED reported `off` 0.5 s later. Single
-    occurrence in the whole recorder DB, so the toggle-on-redundant-command behaviour
-    of these M3-bridged on/off devices is UNCONFIRMED — but it is precisely the
-    failure that would break this requirement: Keith presses the LED on to assert
-    "I'm showering", the on-rule re-fires on his next movement, sends a redundant
-    `turn_on`, and the device toggles itself off, dropping the latch mid-shower.
-    Recorded as a hard constraint conditional on confirmation: **if the behaviour is
-    real, the design must not send a redundant `turn_on` to a held latch LED** (i.e.
-    the on-rule's LED branch must be guarded on the LED actually being off). Close-out:
-    ha-analyst/ha-tester establishes whether M3-bridged on/off devices toggle on a
-    redundant `turn_on`; the constraint is then confirmed as mandatory or dropped.
-  - **A hub-side Aqara rule is doing most of the MT off-switching and will fight the
-    latch.** Of 29 MT light-off transitions on 2026-08-05, 20 had NO HA cause at all
-    (~69%), 7 were the MT off-rule and 2 were the away backstop. Every external off
-    lands within ~30 s of HA's own occupancy edge — 00:15:36.9 vs occ_off 00:16:08.1
-    (−31.2 s), 01:01:25.7 vs 01:01:56.1 (−30.4 s), 02:56:31.8 vs 02:56:02.2 (+29.6 s),
-    21:40:28.8 vs 21:40:57.9 (−29.0 s) — the signature of an Aqara-app automation
-    firing on the HUB's own occupancy clearing, roughly 30 s offset from HA's P2.
-    This is believed hub-side behaviour, not observable in HA beyond the timing
-    correlation (unverified — the rule is not in HA; source is the timing evidence).
-    Two consequences the design cannot dodge: (a) **a latch implemented purely in HA
-    cannot stop the hub switching the downlights off** ~30 s after the hub's own
-    occupancy clears — Keith could hold the LED on through his whole shower and still
-    be plunged into darkness; (b) it also means the 21:40:28 MT event, earlier read as
-    a manual press, is far more likely the hub rule. Close-out: Keith finds and
-    removes the Aqara-app rule (this also re-opens the REQ-MT-001 statement that "the
-    Aqara app has no MT rules", made 2026-08-02 and now contradicted by the timing
-    evidence), or the latch is knowingly built as partial protection. Sub-question for
-    ha-architect: should the latch also RELIGHT (not merely refrain from switching
-    off) when it detects an external off while held? That has its own loop risk
-    against a hub rule that will simply switch them off again ~30 s later.
+  - **One timer helper or two?** The design needs a `timer:` helper in
+    `Z:\configuration.yaml`; whether the two toilets share one or take one each was not
+    recorded. It matters because a shared timer cannot hold two rooms at once, and
+    because the change needs a full HA restart either way. Close-out: settled at
+    implementation and recorded in Delivered by.
+  - **Keith still has an Aqara-app rule to delete (the only thing that actually fixes
+    the blackouts).** Per Finding 2, an out-of-HA hub rule is switching the MT
+    downlights off ~30 s from the hub's own occupancy clearing, and no HA-side latch
+    can stop it — the relight leg only undoes it ~5 s later, and the hub can simply
+    fire again. Close-out: Keith finds and deletes that rule in the Aqara app and it is
+    recorded here. This also contradicts the 2026-08-02 statement under REQ-MT-001 that
+    "the Aqara app has no MT rules" — flagged there.
+  - **Closed on 2026-08-05 ~23:59, recorded so they are not reopened by accident:**
+    - *Scope — MT only or both toilets?* CLOSED: **both**, Keith's decision against
+      advice (see Why).
+    - *What if he forgets to switch the LED off?* CLOSED: hard cap plus vacancy release,
+      per the parameter table.
+    - *Does the latch also suppress the `/5` sweep (REQ-HOUSE-011)?* CLOSED: **yes** —
+      the latch holds back the room's off-rule including its `/5` sweep leg, otherwise
+      it would be defeated within 5 minutes.
+    - *Is the redundant-`turn_on` toggle real?* CLOSED: **yes**, 2/25 vs 0/319 (Finding
+      1). The constraint is now unconditional and is a prerequisite, not a nicety.
+    - *Should the latch also RELIGHT after an external off?* CLOSED: **yes**, Keith
+      chose the full design including the relight leg, knowing it cannot beat the hub.
+    - *Should the MT timeout change?* CLOSED: **no** — `1785902400002` stays at 15
+      minutes (see REQ-MT-002).
 
 ---
 
@@ -1650,14 +1765,23 @@ No implementing commit was ever made — a live and config check on 2026-08-05 f
 reference to either light anywhere in HA, so no row above carries REQ-LR-006. The
 rows will be updated when the wiring actually ships.
 
-Stated but NOT DESIGNED (REQ-HOUSE-019): Keith's human-asserted occupancy latch — a
-hand-pressed toilet LED meaning "I am still in here" — was stated 2026-08-05 and
-accepted in principle, but no design exists and no automation, script, or helper
-implements any part of it. No row above carries REQ-HOUSE-019, deliberately. Related
-correction the same day: `1786025520001` does NOT reliably tell manual offs from the
-house's own offs (its `/5`-sweep, `leaving_home`, and away-backstop offs all start the
-override timer) — see REQ-HOUSE-012; the automation's `description:` still asserts
-otherwise and needs a config-side correction.
+Decided and designed but NOT BUILT (REQ-HOUSE-019): Keith's human-asserted occupancy
+latch — a hand-pressed toilet LED meaning "I am still in here" — was decided in full on
+2026-08-05 (~23:59) for BOTH toilets, with agreed hard caps and vacancy releases and a
+relight leg, chosen against ha-architect's MT-only recommendation. As of this document
+no automation, script, or helper implements any part of it, so no row above carries
+REQ-HOUSE-019, deliberately. Implementation also needs a new `timer:` helper in
+`Z:\configuration.yaml` and therefore a **full HA restart**, not an `automation.reload`.
+It queues behind ha-developer's in-flight batch (override-timer guard, lux fallback,
+offline-alert coverage).
+
+Config-side `description:` corrections outstanding (this document must not edit
+config): (a) `1786025520001` — its description still claims it can tell manual offs
+from the house's own offs, which is false (its `/5`-sweep, `leaving_home` and
+away-backstop offs all start the override timer, REQ-HOUSE-012); (b) `1785902400002` —
+its description still offers "restore 25 min or add a second presence signal before
+shortening again", superseded 2026-08-05 when the MT timeout was closed at 15 min
+(REQ-MT-002).
 
 Agent-process deliveries (no HA config): REQ-HOUSE-015 and REQ-HOUSE-017 are
 delivered by the ha-watchdog agent (brief `Z:\.claude\agents\ha-watchdog.md`,
