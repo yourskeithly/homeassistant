@@ -104,7 +104,13 @@
     device (cannot dim), so from 23:00-06:00 it stays off and the downlights' 12%
     2702K tier is the whole night light (Keith 2026-08-02, "too bright at night") --
     unless both downlights are unreachable (e.g. wall switch cut), in which case the
-    LED fires anyway as the only light left.
+    LED fires anyway as the only light left. 2026-08-05 - a third "dark" arm was
+    added so an unreadable lux sensor reads as dark. A numeric_state condition raises
+    a ConditionError when its sensor is unavailable/unknown, and HA's `or` only
+    swallows an error when another arm returns True; with every arm False or errored
+    the `or` raises and the whole gate is treated as False, so motion would NOT light
+    the room in exactly the state where you most want light. sensor.ct_p2_illuminance
+    was unavailable 9x in the 7 days to 2026-08-05.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -118,6 +124,9 @@
     - condition: template
       value_template: '{{ states(''light.ct_led'') == ''on'' or states(''light.ct_down_1'')
         == ''on'' or states(''light.ct_down_2'') == ''on'' }}'
+    - condition: template
+      value_template: "{{ states('sensor.ct_p2_illuminance') in ['unknown', 'unavailable']
+        }}"
   - condition: template
     value_template: '{{ not (states(''light.ct_led'') == ''on'' and states(''light.ct_down_1'')
       == ''on'' and states(''light.ct_down_2'') == ''on'') }}'
@@ -211,7 +220,13 @@
     cut), in which case the LED fires anyway as the only light left. 2026-08-04 -
     light.mt_down_1 joined as a full sibling (bridged into HA via the M3 Matter
     bridge that day); its feeding wall gang is UNPROVEN, so it carries no gang
-    assumptions anywhere.
+    assumptions anywhere. 2026-08-05 - a third "dark" arm was added so an unreadable
+    lux sensor reads as dark. A numeric_state condition raises a ConditionError when
+    its sensor is unavailable/unknown, and HA's `or` only swallows an error when
+    another arm returns True; with every arm False or errored the `or` raises and the
+    whole gate is treated as False, so motion would NOT light the room in exactly the
+    state where you most want light. sensor.mt_p2_illuminance was unavailable 4x in
+    the 7 days to 2026-08-05.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -233,6 +248,9 @@
       value_template: '{{ states(''light.mt_led'') == ''on'' or states(''light.mt_down_1'')
         == ''on'' or states(''light.mt_down_2'') == ''on'' or states(''light.mt_down_3'')
         == ''on'' }}'
+    - condition: template
+      value_template: "{{ states('sensor.mt_p2_illuminance') in ['unknown', 'unavailable']
+        }}"
   - condition: template
     value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_1'')
       == ''on'' and states(''light.mt_down_2'') == ''on'' and states(''light.mt_down_3'')
@@ -275,9 +293,22 @@
     the P2 (PIR, cannot see the shower or a seated person) went quiet for up to
     19.5 min during real visits. Cut to 15 min on 2026-08-03 at Keith's request
     ("25 minutes seems really long") with the shower risk explicitly restated and
-    accepted - expect occasional lights-off on a long shower or seated visit. If
-    that starts to grate, restore 25 min or add a second presence signal (humidity
-    sensor or mmWave) before shortening again. 2026-08-03 - added the 5-min sweep
+    accepted - expect occasional lights-off on a long shower or seated visit.
+    2026-08-05 - the timeout question is CLOSED at 15 min; do not re-open it and do
+    not follow the old advice that stood here (restore 25 min, or buy a humidity or
+    mmWave second presence signal, before shortening again). 15 min is the shortest
+    MT timeout with ZERO wrongful offs in the 7 days to 2026-08-05, and only ~3.7
+    min/day of lit time is even removable by shortening further; 12 min would cost
+    ~1 wrongful off per week, 10 min ~3/week, and below 8 min the rate climbs
+    steeply. The long burns are not this rule's doing - on 2026-08-05 the MT was lit
+    4h10m with 67% of that time reading unoccupied, including 74 min and 107 min
+    burns, yet the longest internal quiet gap inside them was only 6.9 and 11.7 min,
+    so the rule never had a chance to fire. Roughly 69% of the room's actual
+    off-switching is done by a hub-side Aqara rule firing ~30 s off the hub's own
+    occupancy edge, which HA can neither see nor stop. The previously-considered
+    option set (shorten to 6-8 min, an absolute lit-time cap, a humidity or mmWave
+    sensor) is therefore SUPERSEDED - the agreed direction is the human-asserted LED
+    latch recorded as REQ-HOUSE-019, not a timeout change. 2026-08-03 - added the 5-min sweep
     trigger (all off-rules got it) so a reload/restart that eats the pending edge
     timer, or a light switched on in an already-empty room (the 14:57 ghost burned
     3h this way), still gets turned off; the occupancy-off 15-min condition keeps
@@ -774,55 +805,145 @@
       - light.br3_spot_2
   mode: single
 - id: '1785952800001'
-  alias: House - Toilet downlight offline alert
-  description: The five Smart Dimmable LED Driver Matter nodes (MT down 1/2/3, CT
-    down 1/2) drop off the network in clusters and self-recover (first confirmed
-    2026-08-01). Ping the phone when one sits unavailable 5+ min so we build a correlation
-    record of drop-out windows. Soft failures (node up but ignoring commands) don't
-    show as unavailable -- the watchdog hunts those via system_log signatures instead.
-    Power-aware for BOTH toilets since 2026-08-04 (CT gangs identified as ct_down_power_1/2
-    that evening; the CT gang->down mapping is unproven, pair feeds pair, so a CT
-    alert requires both gangs on) -- an alert now means a POWERED node dropped off;
-    a wall-gang cut no longer pings, restore_power/coming_home re-powers it instead.
-    mt_down_1 joined 2026-08-04 (M3 bridge) with its feed gang UNPROVEN, so the MT
-    branch also requires BOTH MT gangs on before alerting on any MT node. Reviewer
-    fix 2026-08-04 - the gangs must have been on for 5+ min, not just on now, or a
-    completed gang power-cycle (script.power_cycle_mt_downs cuts power for exactly
-    the trigger's 5-min for:) pings as a phantom drop-out right after re-power.
-    Side effect - last_changed resets on HA restart, so the alert is quiet for the
-    first 5 min after a restart (fail-quiet, accepted).
+  alias: House - LED driver offline alert
+  description: 'Was the "toilet downlight offline alert" and watched only the five
+    toilet drivers. Widened 2026-08-05 to the whole fault population after the vendor
+    forensic pass: all 17 JISIM "Smart Dimmable LED Driver" Matter nodes averaged
+    26.9% unavailability over 10.78 days across 180 episodes, with 23 separate
+    occasions of 3+ nodes dropping inside 120 s, while the 31 Aqara Wall Switch H1
+    Pro nodes recorded 0.0%. The trigger for widening was the 10-node collapse at
+    00:19:26-00:20:19 on 2026-08-05: the old rule pinged 6 times for the CT and ZERO
+    times for corridor_down_1/2, which then sat dead for 19.5 h unnoticed.
+    light.aqara_led_light_strip_driver_5 is watched too (different model, 39.4%
+    offline including one continuous 69.4 h outage, 13 of 13 commands failed) -- it
+    may be a decommissioned unit still paired; drop it from the list if the vendor
+    confirms that.
+
+    NOT watched, deliberately: light.br2_spot_1/br2_spot_2. Their 90.2%
+    unavailability is not a fault -- all 25 episodes were verified against
+    light.br2_spot_power, which read off before, at and throughout every one. Aqara
+    Spotlight T1 units report unavailable rather than off when their gang is cut, so
+    alerting on them would be pure noise.
+
+    SHAPE CHANGED 2026-08-05 to protect the notification channel. Four nodes sit above
+    75% unavailability (smart_dimmable_led_driver 83.1%, ct_down_1 82.9%,
+    corridor_down_1/2 75.4%), so per-episode alerting across 18 nodes would be a
+    continuous stream and the channel would get muted -- worse than the gap being
+    fixed. The rule is now a /5 sweep, not an edge trigger, and it alerts only on a
+    NEW prolonged outage: a node counts only while it has been unavailable for at
+    least 15 min but less than 20 min. Consequences, all intended: a node that has
+    been dead for hours or days never re-alerts (its last_changed has aged out of the
+    window); a cluster drop collapses into ONE alert naming every node in it, because
+    the whole cluster lands in the same 5-min window; and the 5-min-wide window with
+    a 5-min sweep means each outage is sampled exactly once. Latency is 15-20 min
+    instead of the old 5. There is deliberately no timer/counter debounce and no
+    helper -- the window IS the debounce.
+
+    Accepted failure modes. (1) If a /5 tick is lost inside a node''s window (HA down
+    or restarting at that moment) that outage is never alerted; fail-quiet, and the
+    fleet roll-up in the next alert still shows it. (2) last_changed resets on HA
+    restart, so 15-20 min after a restart one alert lists everything then offline --
+    noisy once, but honest. (3) A soft failure (node up but ignoring commands) never
+    reads unavailable; the watchdog hunts those via system_log signatures instead.
+
+    Power awareness (REQ-HOUSE-015) is per room and unchanged in spirit: a room''s
+    nodes are only reported when every gang known to feed that room has been on for
+    15+ min (matched to the window floor, so a completed 5-min power cycle from
+    script.power_cycle_mt_downs or _mbr_downs can never ping as a phantom drop-out).
+    MT uses both MT gangs and CT uses both CT gangs because neither gang->down mapping
+    is proven, pair feeds pair. MBR uses both mbr_down_2_power and mbr_down_3_power.
+    UNMAPPED FEEDS, no diagnosis claimed anywhere: mt_down_1, mbr_down_1, corridor
+    down 1/2, the five LR drivers and the Aqara strip driver. For mbr_down_1 the two
+    MBR gangs are used only as a suppressor -- if either is off we stay quiet because
+    we cannot rule out that it feeds this light -- and NOT as evidence about its feed.
+    The corridor, LR and Aqara nodes have no gang gate at all, so their alerts say
+    explicitly that a wall-gang cut has not been excluded. Do not add a guessed gang
+    here; the house has been burned by assumed feed maps before (REQ-MT-003).'
   triggers:
-  - trigger: state
-    entity_id:
-    - light.mt_down_1
-    - light.mt_down_2
-    - light.mt_down_3
-    - light.ct_down_1
-    - light.ct_down_2
-    to: unavailable
-    for: 00:05:00
+  - trigger: time_pattern
+    minutes: /5
+  variables:
+    watch_groups:
+    - nodes:
+      - light.mt_down_1
+      - light.mt_down_2
+      - light.mt_down_3
+      gangs:
+      - light.mt_down_main_power
+      - light.mt_down_shower_power
+    - nodes:
+      - light.ct_down_1
+      - light.ct_down_2
+      gangs:
+      - light.ct_down_power_1
+      - light.ct_down_power_2
+    - nodes:
+      - light.mbr_down_1
+      - light.mbr_down_2
+      - light.mbr_down_3
+      gangs:
+      - light.mbr_down_2_power
+      - light.mbr_down_3_power
+    - nodes:
+      - light.corridor_down_1
+      - light.corridor_down_2
+      - light.living_room_lr_down_fw_1
+      - light.living_room_lr_down_fw_2
+      - light.smart_dimmable_led_driver
+      - light.smart_dimmable_led_driver_2
+      - light.smart_dimmable_led_driver_3
+      - light.smart_dimmable_led_driver_4
+      - light.smart_dimmable_led_driver_5
+      - light.aqara_led_light_strip_driver_5
+      gangs: []
+    offline_new: >-
+      {%- set ns = namespace(down=[]) -%}
+      {%- set ceiling = now() - timedelta(minutes=15) -%}
+      {%- set floor = now() - timedelta(minutes=20) -%}
+      {%- for g in watch_groups -%}
+        {%- if expand(g.gangs)
+               | selectattr('state', 'eq', 'on')
+               | selectattr('last_changed', 'lt', floor)
+               | list | count == (g.gangs | count) -%}
+          {%- set ns.down = ns.down + (expand(g.nodes)
+              | selectattr('state', 'eq', 'unavailable')
+              | selectattr('last_changed', 'lt', ceiling)
+              | selectattr('last_changed', 'ge', floor)
+              | map(attribute='entity_id') | map('replace', 'light.', '') | list) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.down | sort | join(', ') }}
+    unmapped_new: >-
+      {{ offline_new.split(', ')
+         | select('in', ['mt_down_1', 'mbr_down_1', 'corridor_down_1',
+                         'corridor_down_2', 'living_room_lr_down_fw_1',
+                         'living_room_lr_down_fw_2', 'smart_dimmable_led_driver',
+                         'smart_dimmable_led_driver_2', 'smart_dimmable_led_driver_3',
+                         'smart_dimmable_led_driver_4', 'smart_dimmable_led_driver_5',
+                         'aqara_led_light_strip_driver_5'])
+         | list | join(', ') }}
+    fleet_down: >-
+      {{ expand(watch_groups | map(attribute='nodes') | sum(start=[]) | list)
+         | selectattr('state', 'eq', 'unavailable')
+         | map(attribute='entity_id') | map('replace', 'light.', '')
+         | list | sort | join(', ') }}
   conditions:
   - condition: template
-    value_template: >-
-      {% if trigger.entity_id in ['light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3'] %}
-        {% set gangs = ['light.mt_down_main_power', 'light.mt_down_shower_power'] %}
-      {% elif trigger.entity_id in ['light.ct_down_1', 'light.ct_down_2'] %}
-        {% set gangs = ['light.ct_down_power_1', 'light.ct_down_power_2'] %}
-      {% else %}
-        {% set gangs = [] %}
-      {% endif %}
-      {{ expand(gangs)
-         | selectattr('state', 'eq', 'on')
-         | selectattr('last_changed', 'lt', now() - timedelta(minutes=5))
-         | list | count == (gangs | count) }}
+    value_template: '{{ offline_new | trim != '''' }}'
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
-      title: Toilet downlight offline
-      message: '{{ trigger.to_state.name }} has been unavailable for 5 min (Matter
-        drop-out, since {{ (now() - timedelta(minutes=5)).strftime(''%H:%M'') }}).
-        Siblings usually drop together; check the others.'
-  mode: parallel
+      title: LED driver offline
+      message: >-
+        Newly offline 15+ min: {{ offline_new }}.
+        {% if unmapped_new != '' %}Feed gang is UNMAPPED for {{ unmapped_new }}, so a
+        wall-gang cut is not excluded there -- check the switch as well as the network.
+        {% endif %}{% if offline_new != unmapped_new %}Nodes in rooms with mapped gangs
+        (MT/CT/MBR) had those gangs on 15+ min, so those are Matter drop-outs rather
+        than wall cuts. {% endif %}Whole driver fleet unavailable right now:
+        {{ fleet_down if fleet_down != '' else 'none' }}.
+  mode: single
+  max_exceeded: silent
 - id: '1786026600001'
   alias: House - Coming home welcome (LR camera)
   description: Keith's request 2026-08-02 - the LR G3 is the coming-home trigger.
@@ -869,15 +990,44 @@
   mode: single
 - id: '1786025520001'
   alias: MT - Start override timer on manual off (day only)
-  description: When any MT light is manually turned off during DAY hours (wall switch
-    or Keith's S100 panel -- both arrive with no parent context), start the MT-scoped
-    override timer so the MT on-rule stands down instead of relighting on the exit
-    motion. The timer is checked only by the MT on-rule (Keith 2026-08-04 - override
-    scoped to the MT only; the LR/BR3 start rules were removed the same day) and is
+  description: 'When any MT light is turned off during DAY hours with no HA-visible
+    cause -- a wall switch or Keith''s S100 panel -- start the MT-scoped override
+    timer so the MT on-rule stands down instead of relighting on the exit motion.
+    The timer is checked only by the MT on-rule (Keith 2026-08-04 - override scoped
+    to the MT only; the LR/BR3 start rules were removed the same day) and is
     cancelled early once the MT has been P2-clear 15 min (vacancy cancel rule); 1 h
-    is the hard cap. Night manual off doesn't start the timer -- Keith wants motion
-    to always relight at night (2026-08-02). The MT 15-min off rule carries a parent
-    context, so automation offs never start the timer.
+    is the hard cap. Night manual off does not start the timer -- Keith wants motion
+    to always relight at night (2026-08-02).
+
+    2026-08-05 CORRECTION - this description used to claim "the MT 15-min off rule
+    carries a parent context, so automation offs never start the timer". That was
+    FALSE. HA sets an automation run''s context parent_id to the id of the context
+    that triggered it, or to None when the trigger carried no context at all. A
+    parent therefore exists only when the acting automation was itself set off by
+    something carrying one (e.g. the P2 vacancy edge on the 15-min off rule); a
+    time_pattern sweep carries none, and a script propagates its own run context with
+    a null parent. So sweep-driven and script-driven offs were byte-for-byte
+    indistinguishable from a wall press. user_id is None in those cases too, so a
+    user check does not rescue it.
+
+    Proven from the recorder context columns, not inferred: six spurious starts on
+    2026-08-05 -- four from script.leaving_home (08:20:53 x2, 08:20:57, 08:20:58) and
+    two from the away backstop 1786104000001 (08:30:00, 19:40:00). Worst case is a
+    1 h suppression of MT motion lighting, i.e. a dark master toilet for up to 57 min.
+    script.leaving_home even self-defeats: it cancels this timer at one step and its
+    light.turn_off two steps later re-armed it 0.1 s afterwards.
+
+    The guard now additionally requires the off''s context id to match no automation''s
+    and no script''s current context id. When an automation or script acts, the light''s
+    new state and that automation/script entity''s own state share one context id, so a
+    machine-driven off stays identifiable even with a null parent. The parent_id clause
+    is kept in front because it short-circuits the state-triggered path cheaply.
+    Deliberately NOT included: a context.user_id is none clause -- that would also stop
+    voice/app offs arming the override, a behaviour change Keith has not asked for.
+
+    Known and accepted: the rule fires once per light, so a 4-light group off spawns up
+    to 4 runs and mode: single drops the overlaps with a log warning. Harmless --
+    timer.start would only restart the same hour. mode is deliberately unchanged.'
   triggers:
   - trigger: state
     entity_id:
@@ -889,7 +1039,11 @@
     to: 'off'
   conditions:
   - condition: template
-    value_template: '{{ trigger.to_state.context.parent_id is none }}'
+    value_template: >-
+      {% set ctx = trigger.to_state.context %}
+      {{ ctx.parent_id is none
+         and ctx.id not in (states.automation | map(attribute='context.id') | list)
+         and ctx.id not in (states.script    | map(attribute='context.id') | list) }}
   - condition: time
     after: 06:00:00
     before: '21:00:00'
