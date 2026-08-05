@@ -839,6 +839,19 @@
     instead of the old 5. There is deliberately no timer/counter debounce and no
     helper -- the window IS the debounce.
 
+    DAY-ONLY GATE added 2026-08-06 (reviewer F1), same shape as the MT override start
+    rule''s. Replaying 2026-08-01..08-05 against the real /5 tick grid, gang history and
+    node history showed the rebuilt rule firing 30 times (6.4/day) against the old
+    toilet-only rule''s 23 (4.9/day): deduplication buys less than the 3.6x coverage
+    widening costs. Fifteen of the 30 landed in 23:00-07:00, in nightly repeating
+    clusters (08-03 00:25, 08-04 00:45/02:35/04:55, 08-05 00:35/00:40) for a fault that
+    self-recovers, so the widening as first shipped would have buzzed Keith awake to no
+    purpose. Overnight outages are NOT lost: they either persist into the morning, where
+    the fleet_down roll-up on the first daytime alert names everything still down, or
+    they self-recovered overnight and were never actionable. A notification
+    channel/priority idiom was considered and rejected -- it is new to this house and
+    does not belong here.
+
     Accepted failure modes. (1) If a /5 tick is lost inside a node''s window (HA down
     or restarting at that moment) that outage is never alerted; fail-quiet, and the
     fleet roll-up in the next alert still shows it. (2) last_changed resets on HA
@@ -930,6 +943,9 @@
   conditions:
   - condition: template
     value_template: '{{ offline_new | trim != '''' }}'
+  - condition: time
+    after: 07:00:00
+    before: '23:00:00'
   actions:
   - action: notify.mobile_app_keith_s24_ultra
     data:
