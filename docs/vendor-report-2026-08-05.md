@@ -79,8 +79,8 @@ installation using direct Thread is the only part that fails.
 
 | Entity | Room | Node | Serial | Episodes | Offline | % window |
 |---|---|---|---|---:|---:|---:|
-| `smart_dimmable_led_driver` (unnamed) | unassigned | 0x20 | 1002444490003A | 43 | 12,907 min | **83.1%** |
-| `ct_down_1` | Common Toilet | 0x1E | 10024444900035 | 40 | 12,868 min | **82.9%** |
+| `smart_dimmable_led_driver` (unnamed) | unassigned | 0x20 | 1002444490003A | 43 | 12,907 min | 83.1% ⁵ |
+| `ct_down_1` | Common Toilet | 0x1E | 10024444900035 | 40 | 12,868 min | 82.9% → **33.9% ⁶** |
 | `corridor_down_1` | Corridor | 0x10 | 10024444900043 | 13 | 11,706 min | **75.4%** |
 | `corridor_down_2` | Corridor | 0x11 | 10024444900054 | 11 | 11,698 min | **75.4%** |
 | `ct_down_2` | Common Toilet | 0x33 | YP100326030222 ³ | 13 | 4,446 min | 28.6% |
@@ -96,6 +96,17 @@ installation using direct Thread is the only part that fails.
 please confirm it is the same product revision.
 ⁴ Commissioned 2026-08-04; their single episode is the 2026-08-05 collapse. The 7.5%
 reflects a shorter service life, not better behaviour.
+⁵ **Unclassifiable.** This node's feed gang is unmapped, so we cannot separate network
+faults from a switched-off circuit. The raw figure is stated for completeness and
+should not be read as a fault rate. See request 9.
+⁶ **Corrected downward on our own re-check.** Of this node's 12,868 unavailable
+minutes, **8,510 (66.1%) occurred while its feed gang `ct_down_power_1`/`_2` read
+`off`** — an ordinary switched-off wall circuit, not a fault. The fault-attributable
+figure is **4,358 minutes (33.9%)**, which is still substantial and still includes the
+19.3-hour powered outage of 2026-08-05. We are stating the smaller number because it
+is the defensible one. By contrast `ct_down_2` is **97.8% powered** across its 4,446
+unavailable minutes — only 98 minutes are gang-explained — so that node's figure
+stands as a genuine fault rate.
 
 ---
 
@@ -337,6 +348,10 @@ Removed so this report is not padded:
 - **The 2026-08-03 14:57 Master Toilet event, previously flagged internally as a light
   burning for 3 hours, is withdrawn.** The controller restarted at 14:56:30 and that
   reading at 14:56:58 is its first post-restart read of the node. Not usable evidence.
+- **Two-thirds of `ct_down_1`'s headline unavailability is withdrawn** — 8,510 of its
+  12,868 unavailable minutes were with its feed gang switched off. We applied the same
+  test that excluded `br2_spot_1`/`_2` above, and it was only fair to apply it to our
+  own worst-looking number too. What remains (4,358 min, 33.9%) is real.
 
 ---
 
@@ -391,9 +406,17 @@ were online and responsive at 21:52 — a single-node failure, not a room power 
    aborted".** These are nodes that appear online but have a dead Matter session — the
    worst failure mode, because the controller believes the light is fine. Each
    occurrence hangs the controller for ~61 seconds.
-5. **Replace or inspect the three worst units:** `smart_dimmable_led_driver`
-   (node 0x20, 83.1% offline), `ct_down_1` (node 0x1E, 82.9%), and the corridor pair
-   (nodes 0x10 / 0x11, 75.4%).
+5. **Inspect these units**, in this order of confidence:
+   - **`ct_down_2`** (node 0x33) — 4,446 unavailable minutes, **97.8% of them with the
+     feed energised**. The cleanest single-node fault case in the house, and the node
+     from incident A below.
+   - **`ct_down_1`** (node 0x1E) — 4,358 fault-attributable minutes after excluding
+     gang-off time (see footnote 6), including the 19.3-hour powered outage.
+   - **`smart_dimmable_led_driver`** (node 0x20, 83.1% raw) and the **corridor pair**
+     (nodes 0x10 / 0x11, 75.4% raw) — these have the worst raw figures in the house,
+     but their feed gangs are unmapped so we cannot yet separate network faults from
+     switched-off circuits. Request 9 would settle it. We are not asking you to
+     replace them on an unclassified number.
 6. **Account for `aqara_led_light_strip_driver_5`** (serial 54ef44100156adcd) —
    unassigned, 39.4% offline, 69-hour continuous outage, 13/13 commands failed.
 7. **Confirm `ct_down_2`'s hardware revision** — serial YP100326030222 does not match
