@@ -29,7 +29,17 @@ retired-automations subtable — deleted automations move there, never silently 
 - **lux** — measured brightness; "below 50 lux" means the room reads dark.
 - **context-less change** — a light going on or off with no Home Assistant command
   behind it: a wall press, the Aqara hub, or the device doing it by itself. HA can
-  tell these apart from its own actions (with a caveat — see REQ-HOUSE-012).
+  tell these apart from its own actions (with two caveats — see REQ-HOUSE-012 and
+  REQ-HOUSE-019 Revision R1).
+- **sweep** — a rule that re-checks a room every five minutes instead of waiting for a
+  sensor event, so a missed event can never strand lights on (REQ-HOUSE-011). Sweeps
+  only touch lights that are actually on, which is why a sweep can look like a hand
+  press when the room's other lights are already off (REQ-HOUSE-019 R1).
+- **ownership test / solo test** — the two checks that let the house tell Keith's hand
+  press apart from its own commands (REQ-HOUSE-019). The *ownership* test asks "did one
+  of my own automations, scripts, or voice commands just do this?"; the *solo* test asks
+  "did any other light in the room move at the same moment?". Both are needed — they
+  fail in opposite directions.
 - **latch** — a switch a person flips deliberately to tell the house something
   ("I am still in here"), rather than to control a light (REQ-HOUSE-019). Two safety
   nets go with it: a **hard cap** (the latch lets go after a fixed time no matter what,
@@ -437,6 +447,15 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   This 4-minute value is UNCHANGED by Keith's 2026-08-05 decision to put the
   human-asserted occupancy latch in this room too (REQ-HOUSE-019): the latch holds the
   off-rule back while it is held, it does not alter the timeout.
+  Pending change, not yet built and now MANDATORY (REQ-HOUSE-019 Revision R1,
+  2026-08-05/06): this rule gains the condition
+  `{{ states('timer.ct_shower_hold') != 'active' }}`. Without it, this rule's own `/5`
+  sweep is the thing that cancels the CT latch — measured doing exactly that on
+  2026-08-04 07:10:00, when both CT downlights were `unavailable` so the sweep's LED-off
+  was indistinguishable from a hand press. The 4-minute timeout and everything else
+  above survive verbatim. Note the scope change: this rule had been out of scope for
+  config changes since Keith dropped its `continue_on_error` fix; it is back in scope
+  for this different reason.
 - **Delivered by:**
 
   | id | alias | role |
@@ -949,6 +968,15 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   those proxy lights (`light.kitchen_strip_1`/`_2` and `light.pl_strip`). So while
   away is armed with people at home, this sweep both ignores their presence and
   destroys the signal every five minutes. See the open question under REQ-HOUSE-018.
+  Pending change, not yet built and MANDATORY when the toilet latch ships
+  (REQ-HOUSE-019 Revision R1, 2026-08-05/06): this sweep's CT branch gains
+  `{{ states('timer.ct_shower_hold') != 'active' }}`. This sweep produced a measured
+  false release of the (not-yet-built) latch on 2026-08-05 08:26:01 — it switched
+  `light.ct_led` off while both CT downlights were already not `on`, so nothing grouped
+  and the off looked like a hand press. The same event is the evidence for R1's
+  placement rule: this automation rewrote its own state with a fresh context **0.31 s**
+  after issuing the off, which is why an ownership test must run in `conditions:` and
+  never after a delay.
 - **Delivered by:**
 
   | id | alias | role |
@@ -1062,6 +1090,13 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   5 minutes.
 - **Why / trade-offs:** Slightly more rule evaluations; no behavioural change during
   occupancy.
+  Interaction recorded 2026-08-05/06 (REQ-HOUSE-019 Revision R1), not yet built: the
+  `/5` sweep leg is exactly what a held occupancy latch has to stand down, and — because
+  a sweep moves only the lights that are actually on — a sweep in a room whose other
+  lights are already off or unavailable is indistinguishable from a hand press. Two such
+  sweeps were measured cancelling the (unbuilt) CT latch. When the latch ships, the CT
+  off-rule and the away backstop's CT branch must both check the latch timer; see
+  REQ-HOUSE-019 R1.9.
 - **Delivered by:**
 
   | id | alias | role |
@@ -1119,7 +1154,15 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   A fix has been DESIGNED but is NOT approved and NOT implemented; nothing about the
   behaviour above has changed. The automation's own `description:` still asserts the
   false claim — correcting it is a config change, outside this document's remit
-  (see Open questions). NO
+  (see Open questions).
+  Related, recorded 2026-08-05/06: REQ-HOUSE-019 Revision R1 names the general answer to
+  this whole class of problem — a **context-ownership test** that asks whether a change's
+  `context.id` belongs to a live automation, script, or conversation entity, instead of
+  inferring "a human did it" from a missing parent. R1 also measured the trap that comes
+  with it: the owner slot moves within a fraction of a second (0.31 s in the recorded
+  case), so the test only works when evaluated at trigger time in `conditions:`. R1
+  applies it to the toilet-LED latch only; whether it is also the right fix HERE is
+  ha-architect's call, not this document's. NO
   OTHER ROOM has an override timer any more: a manual daytime off in the LR or BR3
   no longer suppresses motion lighting there — the next motion relights the room.
   Movie Mode is the intentional keep-the-LR-dark tool.
@@ -1480,7 +1523,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     not in it); the source is Keith. Close-out: confirmed from the Aqara app, or a
     bridging attempt settles it.
 
-### REQ-HOUSE-019 — A hand-pressed toilet LED means "I am still in here" (occupancy latch, both toilets) — [DECIDED AND DESIGNED 2026-08-05 — NOT BUILT]
+### REQ-HOUSE-019 — A hand-pressed toilet LED means "I am still in here" (occupancy latch, both toilets) — [DESIGN REVISED (R1) 2026-08-05/06 — NOT BUILT]
 
 - **Stated (1 of 2 — the original proposal):** 2026-08-05 (~23:15), Keith, verbatim: "How about we take the human press
   as the MT_LED turning on as an indicator of the override timer? ie, when I want to
@@ -1532,12 +1575,17 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   those terms; the MT's 2 h / 30 min are recorded as given, not as a derived rule.)
   Three things the design must do, all decided:
   1. **Hold off the off-rule** while the latch is held (the room's own off-rule and the
-     `/5` sweep leg of it, REQ-HOUSE-011).
+     `/5` sweep leg of it, REQ-HOUSE-011). **R1 makes this the PRIMARY fix, and makes
+     the CT case mandatory and explicit — see R1.9: `1785902400001` and the CT branch of
+     `1786104000001` must both check the CT latch timer.**
   2. **Release** on any of: a hand-pressed LED-off, the hard cap expiring, or the
-     vacancy release maturing.
+     vacancy release maturing. **R1 revises how a hand press is recognised — two tests,
+     in two different places (R1.3–R1.5).**
   3. **Relight leg (explicitly included in Keith's choice):** if the room's lights go
      off while the latch is held and HA did not do it, HA switches them back on. See
-     the hub-rule finding below for what this can and cannot achieve.
+     the hub-rule finding below for what this can and cannot achieve. **REVISED BY R1:
+     the MT relight leg stands but needs the ownership block (R1.8); the CT relight leg
+     is deliberately dropped as pointless in that room (R1.10).**
   **The ONLY change to the two on-rules is a redundancy guard — nothing is removed.**
   `1781711024405` (MT) and `1781709066696` (CT) each gain one term to their EXISTING
   LED `if` condition — `states('light.mt_led') != 'on'` and
@@ -1592,12 +1640,16 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     script-driven offs carry no parent and were read as manual (REQ-HOUSE-012, 6
     spurious starts). The zero-crossover result above is specific to the two LED
     entities over 10 days; it is not a licence to reuse the test on the downlights.
-  - On the RELEASE side that unsoundness is handled by the solo test below rather than
-    by the parentage test alone — HA's own context-less offs (the `/5` sweep,
-    `leaving_home`, the away backstop) switch the LED off TOGETHER with the downlights,
-    so the solo test filters them out along with the hub's grouped offs. ha-architect's
-    stated basis attributes the grouped population to the hub signature; the sweep and
-    script offs land in the same grouped bucket and are excluded the same way.
+  - **[SUPERSEDED BY REVISION R1 — see below. Do not act on this paragraph.]** As
+    originally designed, the release side handled that unsoundness with the solo test
+    alone: HA's own context-less offs (the `/5` sweep, `leaving_home`, the away
+    backstop) were said to switch the LED off TOGETHER with the downlights, so the solo
+    test would filter them out along with the hub's grouped offs. ha-architect's stated
+    basis attributed the grouped population to the hub signature and assumed the sweep
+    and script offs land in the same grouped bucket. **That reasoning is unsound and was
+    measured wrong on 2026-08-05:** a group off produces no sibling state change
+    whenever the siblings are ALREADY in the target state, so a sweep can look exactly
+    like a hand press. Revision R1 adds a second, independent test to cover it.
   **Arming and releasing are deliberately ASYMMETRIC:**
   - **Arming** accepts ANY parent-less LED-on. Voice counts and works for free —
     `light.mt_led` is already exposed to conversation and a voice-driven on produces a
@@ -1607,10 +1659,134 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   - **Releasing** requires a **solo** LED-off: a parent-less LED-off with NO downlight
     movement within ±8 s. Basis, measured over 10 days: of 40 parent-less MT LED-offs,
     **12 came grouped with the downlights** (the hub-side / house-sweep signature) and
-    **28 were solo** (a real hand press on the way out).
+    **28 were solo** (a real hand press on the way out). **REVISED BY R1: the solo test
+    stays, but it is no longer sufficient on its own — a second, context-ownership test
+    is ANDed with it, and the two are evaluated in different places. See Revision R1.**
   - Why asymmetric: a false ARM costs at most one capped burn (the hard cap and vacancy
     release bound it); a missed arm costs the whole feature — the lights go out
     mid-shower, which is the thing being fixed.
+
+  **REVISION R1 — 2026-08-05/06, issued by ha-architect after a defect was found in the
+  release leg and verified against the recorder DB. It supersedes the parts of the
+  design marked above. Nothing is built; this is still a design.**
+
+  *In plain words:* the house was going to recognise a hand press by checking that
+  nothing else in the room moved at the same moment. That check can be fooled. When the
+  house sweeps a room's lights off, the other lights produce no change at all if they
+  were **already off** — or unreachable — so a sweep looks exactly like a hand press,
+  and the latch would let go with someone still in the shower. The fix is to ask a
+  second question the sweep cannot dodge: *did Home Assistant itself just do this?*
+
+  **R1.1 — The defect, measured.** The original release guard rejected a hand-pressed
+  LED-off if any downlight moved within ±8 s, on the reasoning that grouped offs are the
+  hub's signature and a solo off is Keith's hand. **That reasoning is unsound.** A group
+  off produces no sibling state change whenever the siblings are *already in the target
+  state* — and `unavailable` is only one way to be already-not-`on`. Of the **8**
+  HA-driven, parent-`NULL` LED-offs in the 10-day window, **2 would have falsely
+  released a held latch**:
+
+  | When (local) | Entity | Cause | Why nothing grouped |
+  |---|---|---|---|
+  | 2026-08-04 07:10:00 | `light.ct_led` | `1785902400001` (`automation.ct_lights_off_backstop_after_long_visit`, "CT - Lights off after no motion 4 min") — its `/5` sweep leg | BOTH CT downlights were `unavailable` |
+  | 2026-08-05 08:26:01 | `light.ct_led` | `1786104000001` (`automation.house_lights_off_backstop_while_away`) — its `/5` sweep | same shape |
+
+  **This bites hardest in the common toilet — the room Keith took against advice.**
+  `ct_down_1` is `unavailable` **83.9%** of the window and `ct_down_2` **71.0%**, so
+  "the downlights cannot move" is that room's NORMAL condition, and the solo test is
+  weakest exactly where the latch is newest.
+  The one case previously unexplained is now closed: **2026-08-03 08:25:47 on
+  `mt_led`**, downlights available yet nothing grouped, was **Keith saying "leaving
+  home" to Jarvis** — `script.leaving_home` running under one context with
+  `parent_id: None` — and no MT downlight moved because the hub had already switched
+  them all off **158 seconds earlier**. So the general statement to record is
+  **"siblings already off"**, not "siblings unavailable".
+
+  **R1.2 — Re-classification (this corrects an overstatement made when the defect was
+  first reported).** Of those 8, only **2** are true false-releases — both the `/5`
+  sweeps in the table. The other 6 are cases where **releasing the latch is CORRECT**:
+  three `script.leaving_home` runs, one direct Jarvis `light.turn_off`, and one HA-app
+  press with `user_id` set. And both true failures are sweeps of automations **that a
+  held latch already stands down**. Therefore: **suppression is the primary fix and
+  detection is the backstop** — the latch's job is to stop those sweeps running at all,
+  and the guard below is the safety net for when one slips through.
+
+  **R1.3 — The fix: a context-ownership test.** Reject any LED change whose
+  `context.id` belongs to a live automation, script, or conversation entity. This
+  identifies HA's own actions **by cause**, rather than inferring cause from whether
+  siblings happened to move.
+
+  **R1.4 — TRAP 1: WHERE the test runs is part of the requirement, not a style choice.**
+  **The ownership test MUST be evaluated at trigger time, in `conditions:` — never in
+  `actions:` after the delay.** `states.automation.X.context.id` is a single moving slot
+  holding only that entity's most recent state write. Measured: on 2026-08-05 the away
+  sweep issued the CT LED off at **08:26:01.484** and rewrote its own state with a fresh
+  context at **08:26:01.794 — 0.31 s later**. Replaying the same test gives
+  `owned=True` at t+0.2 s and `owned=False` at t+8 s. The test therefore **fails open**:
+  a miss becomes a false release, not a false rejection. **Record the rule verbatim:**
+  *the context-ownership test goes in `conditions:`; the solo test goes in `actions:`
+  after the delay; never the other way round.* A future refactor that moves the
+  ownership test behind the delay — to sit "tidily" next to the solo test — looks
+  harmless and **silently restores this exact defect**.
+
+  **R1.5 — TRAP 2: both tests are required; neither is redundant.** They fail in
+  OPPOSITE directions, so removing either reopens a different hole:
+  - The **ownership** test catches 2026-08-04 07:10:00 (a sweep with nothing to group
+    with), which the **solo** test misses entirely.
+  - The **solo** test catches the nine MT hub group-offs plus 2026-07-31 14:42:51,
+    2026-08-02 18:32:05 and 2026-08-02 22:07:33 — which the **ownership** test
+    *accepts*, because the hub has no HA owner at all.
+  - Combined at trigger time, all **48** parent-less LED-offs classify correctly bar one
+    benign false rejection (2026-08-03 23:07:55, Keith's app press) — cost: he presses
+    once more.
+
+  **R1.6 — `conversation` entities are included in the ownership test deliberately**, so
+  a Jarvis-driven off does not release the latch and the relight leg does not fight
+  Keith's own voice command.
+
+  **R1.7 — The ownership test applies to the ARM leg too.** This closes a latent
+  fragility: nothing currently turns either LED on via a script or time-pattern
+  (verified — `mt_led` 182/182 and `ct_led` 137/137 automation-driven ONs are parented;
+  ZERO HA-commanded ONs with a null parent), but the moment something does, the arm leg
+  would break silently. The test goes in now, while it costs nothing.
+
+  **R1.8 — The relight rule is corrected.** The original relight gate
+  (`parent_id is none and user_id is none`) does **NOT** stop HA fighting its own
+  sweeps — verified: the MT off-rule and the away backstop each produced 2 parent-less
+  MT downlight offs, and Jarvis produced 6; **all 10 would have been fought.** The
+  relight leg takes the **same ownership block in `conditions:`**. Replay of every
+  parent-less MT downlight off: **138 unowned** (the hub — correctly relit), **6
+  conversation**, **2** MT off-rule, **2** away backstop (all correctly excluded).
+
+  **R1.9 — NEW, MANDATORY CT obligation created by Keith's both-toilets decision.**
+  **`1785902400001` ("CT - Lights off after no motion 4 min") must gain
+  `{{ states('timer.ct_shower_hold') != 'active' }}`. This is mandatory, not
+  optional.** Without it, the CT off-rule's own `/5` sweep is the very thing that
+  releases the CT latch — in the room where the guard is weakest (R1.1). **The away
+  backstop's CT branch (`1786104000001`) needs the same condition.** This obligation did
+  not exist in the original design, which recommended MT-only; it is a direct
+  consequence of the decision Keith made. Note the scope change: `1785902400001` was
+  previously recorded as OUT of scope for config changes (Keith dropped the
+  `continue_on_error` fix for it) — **it is back in scope, for this different and
+  mandatory reason.**
+
+  **R1.10 — The CT relight leg is deliberately SKIPPED.** Only 22 unowned CT downlight
+  offs in 10 days, and the CT downlights are usually unreachable, so there is normally
+  nothing to relight. To be revisited if the CT Matter node stabilises. (The MT relight
+  leg is unaffected and stays, per Keith's choice of the full design.)
+
+  **R1.11 — ha-architect's dissent on the CT latch is restated and STANDS.** Its
+  recommendation remains MT-only, for the reasons under "The advice Keith overrode"
+  below. **The decision is Keith's and is unchanged: both toilets.** The dissent is
+  recorded so it is not mistaken for a pending question — it is not one.
+
+  **R1.12 — New acceptance test (test 2).** Replay all parent-less LED-offs with the
+  guard evaluated at **t+0.2 s** and again at **t+8 s**. **The two runs MUST disagree on
+  2026-08-05 08:26:01.** If they agree, the replay harness is not modelling the moving
+  owner slot and the test is verifying nothing. (Acceptance test 1 remains the
+  zero-crossover re-measure above.)
+
+  **(End of Revision R1.)**
+
   Hardware facts confirmed live 2026-08-05: `light.mt_led` ("Master Toilet LED") and
   `light.ct_led` ("Common Toilet LED") are on/off-only devices — `supported_color_modes:
   ['onoff']` — they cannot dim, which is why they are already switched off overnight
@@ -1724,18 +1900,22 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `light.mt_led` | Master Toilet LED | the MT latch switch (on/off-only device) |
   | `light.ct_led` | Common Toilet LED | the CT latch switch (on/off-only device) |
   | `1785902400002` | MT - Lights off after no motion 15 min | the off-rule the latch must hold back (REQ-MT-002); stays at 15 min |
-  | `1785902400001` | CT - Lights off after no motion 4 min | the off-rule the latch must hold back (REQ-CT-002); stays at 4 min |
+  | `1785902400001` | CT - Lights off after no motion 4 min | the off-rule the latch must hold back (REQ-CT-002); stays at 4 min. **R1.9 — MANDATORY: gains `{{ states('timer.ct_shower_hold') != 'active' }}`.** Its own `/5` sweep is otherwise the thing that releases the CT latch (it did exactly that on 2026-08-04 07:10:00). Back IN scope for config changes, having been out of scope since Keith dropped its `continue_on_error` fix |
+  | `1786104000001` | House - Lights off backstop while away | **R1.9 — its CT branch gains the same latch condition.** Its `/5` sweep produced the second measured false release, 2026-08-05 08:26:01, and is the automation whose 0.31 s context rewrite (R1.4) proves the ownership test must sit in `conditions:` (REQ-HOUSE-008) |
   | `1781711024405` | MT - Lights on when dark + motion | KEEPS switching the LED on automatically; gains one term, `states('light.mt_led') != 'on'`, ANDed in front of its existing LED `if` (source of the Finding 1 redundant-`turn_on` bug). Nothing removed |
   | `1781709066696` | CT - Lights on when dark + motion | same guard for the CT (`states('light.ct_led') != 'on'`); its day branch and its unavailable-downlights escape survive verbatim — this rule was the only reason the CT had any light during the 2026-08-05 19.3 h downlight outage |
   | `timer.mt_manual_override` | MT Manual Override | the DIFFERENT, existing override (REQ-HOUSE-012) — complementary, must not be conflated |
-  | *(new)* `timer:` helper(s) in `Z:\configuration.yaml` | — | **NOT CREATED.** The latch is held by a timer helper, which lives in `configuration.yaml`, which means the change needs a **full Home Assistant restart — an `automation.reload` will NOT pick it up.** Plan the implementation window accordingly. Whether both toilets share one helper or take one each is an implementation detail not yet recorded (open question below). |
+  | *(new)* `timer:` helper(s) in `Z:\configuration.yaml`, incl. `timer.ct_shower_hold` | — | **NOT CREATED.** The latch is held by a timer helper, which lives in `configuration.yaml`, which means the change needs a **full Home Assistant restart — an `automation.reload` will NOT pick it up.** Plan the implementation window accordingly. R1.9 names the CT helper `timer.ct_shower_hold` in a mandatory condition, which implies one helper per toilet; the MT counterpart's name has not been stated (open question below). |
+  | *(design constraint, no component)* ownership test placement | — | **R1.4 — the context-ownership test lives in `conditions:` on every leg (arm, release, relight); the solo test lives in `actions:` after the delay. Never the other way round.** It fails OPEN if moved: a miss becomes a false release. Any reviewer or refactor that "tidies" the two tests together is reintroducing the defect |
 
-- **Status:** **Decided and designed 2026-08-05 — NOT IMPLEMENTED.** Keith chose the
-  both-toilets option with the full design including the relight leg; the parameters
-  above are agreed. Nothing is built, no house behaviour has changed, and the
-  implementation is QUEUED: ha-developer is mid-flight on a separate batch (override-timer
-  guard, lux fallback, offline-alert coverage) and the latch is behind it. This entry
-  moves to `Active` only when the automations and the timer helper(s) actually ship.
+- **Status:** **Decided and designed 2026-08-05; design REVISED (R1) 2026-08-05/06 —
+  NOT IMPLEMENTED.** Keith chose the both-toilets option with the full design including
+  the relight leg; the parameters above are agreed and unchanged by R1. R1 changed how a
+  hand press is recognised, added a mandatory CT off-rule condition, and dropped the CT
+  relight leg. Nothing is built and no house behaviour has changed. Implementation is
+  QUEUED behind ha-reviewer and ha-tester clearing commit range `cbae4b4..4500cf6`.
+  This entry moves to `Active` only when the automations and the timer helper(s)
+  actually ship.
 - **Open questions:** (the auto-on, CT-dark, CT-scope, backstop, toggle-hazard and
   timeout questions that stood here earlier on 2026-08-05 are all CLOSED — see the
   closed list at the end)
@@ -1744,11 +1924,13 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     REQ-CT-001). A manual LED-on at 03:00 is Keith's choice to make, but what the
     house then does — leave it on, or re-apply the night rule at the next motion —
     needs stating. Close-out: Keith states it.
-  - **One timer helper or two?** The design needs a `timer:` helper in
-    `Z:\configuration.yaml`; whether the two toilets share one or take one each was not
-    recorded. It matters because a shared timer cannot hold two rooms at once, and
-    because the change needs a full HA restart either way. Close-out: settled at
-    implementation and recorded in Delivered by.
+  - **One timer helper or two? — all but settled by R1, not yet formally stated.** The
+    design needs a `timer:` helper in `Z:\configuration.yaml`. R1.9 mandates the
+    condition `{{ states('timer.ct_shower_hold') != 'active' }}`, i.e. a CT-specific
+    helper, which points to **one helper per toilet**; the MT counterpart's name has not
+    been stated anywhere. It matters because a shared timer cannot hold two rooms at
+    once, and because the change needs a full HA restart either way. Close-out: the MT
+    helper name is stated at implementation and both are recorded in Delivered by.
   - **Keith still has an Aqara-app rule to delete (the only thing that actually fixes
     the blackouts).** Per Finding 2, an out-of-HA hub rule is switching the MT
     downlights off ~30 s from the hub's own occupancy clearing, and no HA-side latch
@@ -1824,18 +2006,27 @@ No implementing commit was ever made — a live and config check on 2026-08-05 f
 reference to either light anywhere in HA, so no row above carries REQ-LR-006. The
 rows will be updated when the wiring actually ships.
 
-Decided and designed but NOT BUILT (REQ-HOUSE-019): Keith's human-asserted occupancy
-latch — a hand-pressed toilet LED meaning "I am still in here" — was decided in full on
-2026-08-05 (~23:59) for BOTH toilets, with agreed hard caps and vacancy releases and a
-relight leg, chosen against ha-architect's MT-only recommendation. As of this document
-no automation, script, or helper implements any part of it, so no row above carries
-REQ-HOUSE-019, deliberately. When it ships, the two on-rules `1781711024405` and
-`1781709066696` will also serve REQ-HOUSE-019 (each gains an LED redundancy guard; they
-keep every behaviour they have today, including the CT's unavailable-downlights escape).
-Implementation also needs a new `timer:` helper in
-`Z:\configuration.yaml` and therefore a **full HA restart**, not an `automation.reload`.
-It queues behind ha-developer's in-flight batch (override-timer guard, lux fallback,
-offline-alert coverage).
+Decided, designed, and REVISED (R1) but still NOT BUILT (REQ-HOUSE-019): Keith's
+human-asserted occupancy latch — a hand-pressed toilet LED meaning "I am still in here"
+— was decided in full on 2026-08-05 (~23:59) for BOTH toilets, with agreed hard caps and
+vacancy releases and a relight leg, chosen against ha-architect's MT-only recommendation
+(a dissent that still stands, and is still overridden). **Revision R1, 2026-08-05/06,
+fixed a defect in the release leg** (a lights-off sweep is indistinguishable from a hand
+press whenever the room's other lights are already off or unavailable — two measured
+false releases, both on `light.ct_led`). As of this document no automation, script, or
+helper implements any part of it, so no row above carries REQ-HOUSE-019, deliberately.
+When it ships:
+- the two on-rules `1781711024405` and `1781709066696` will also serve REQ-HOUSE-019
+  (each gains an LED redundancy guard; they keep every behaviour they have today,
+  including the CT's unavailable-downlights escape);
+- `1785902400001` (CT off-rule) and `1786104000001` (away backstop, CT branch) will also
+  serve it — each **must** gain `{{ states('timer.ct_shower_hold') != 'active' }}` per
+  R1.9. This is mandatory, not optional: without it those two rules' own `/5` sweeps are
+  what cancel the CT latch. `1785902400001` is thereby back IN scope for config changes.
+Implementation also needs new `timer:` helper(s) in `Z:\configuration.yaml` — R1 names
+`timer.ct_shower_hold`, implying one per toilet — and therefore a **full HA restart**,
+not an `automation.reload`. It queues behind ha-reviewer and ha-tester clearing commit
+range `cbae4b4..4500cf6`.
 
 Config-side `description:` corrections outstanding (this document must not edit
 config): (a) `1786025520001` — its description still claims it can tell manual offs
