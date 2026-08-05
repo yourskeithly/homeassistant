@@ -123,11 +123,36 @@
     ever diverge. The fix is kept because it is free and fails safe, but do NOT read
     this as proof and go "fixing" other rooms on the strength of unavailability counts
     alone; check whether that room's trigger was down at the same moment first.
+
+    2026-08-06 (REQ-HOUSE-019 + REQ-CT-003) - two changes. First, the LED leg
+    now also requires the LED not to be on already. A redundant turn_on to these
+    onoff-only H1 Pro gangs flipped the LED OFF 2 times in 25 in the 10-day
+    pull, against 0 in 319 for a fresh turn_on and 0 in 231 for the downlights.
+    That toggle would drop the new shower-hold latch mid-shower on the
+    occupant's own next movement, so it is a hard prerequisite, not a tidy-up.
+    The day branch and the unreachable-downlights escape are preserved verbatim
+    inside brackets - the new term is ANDed in front of the whole of it, so this
+    room does NOT go dark in a repeat of the 19.3 h outage. Second, this rule
+    gains an override gate it never had before, because the CT now has its own
+    manual-override timer (1786320000004). Its three arms are the usual two -
+    timer not active, or night hours - plus an active timer.ct_shower_hold,
+    which is a live human assertion of presence and outranks a stale manual-off
+    suppression. The night arm is 23.00 to 06.00, this room's own night
+    boundary, matching the LED tier switch below rather than the MT's 21.00.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'on'
   conditions:
+  - condition: or
+    conditions:
+    - condition: template
+      value_template: "{{ states('timer.ct_manual_override') != 'active' }}"
+    - condition: time
+      after: '23:00:00'
+      before: 06:00:00
+    - condition: template
+      value_template: "{{ is_state('timer.ct_shower_hold','active') }}"
   - condition: or
     conditions:
     - condition: numeric_state
@@ -145,9 +170,9 @@
   actions:
   - if:
     - condition: template
-      value_template: '{{ 6 <= now().hour < 23 or (states(''light.ct_down_1'') in
-        [''unavailable'', ''unknown''] and states(''light.ct_down_2'') in [''unavailable'',
-        ''unknown'']) }}'
+      value_template: '{{ states(''light.ct_led'') != ''on'' and (6 <= now().hour <
+        23 or (states(''light.ct_down_1'') in [''unavailable'', ''unknown''] and states(''light.ct_down_2'')
+        in [''unavailable'', ''unknown''])) }}'
     then:
     - action: light.turn_on
       continue_on_error: true
@@ -182,6 +207,17 @@
     inside the 4-min countdown and silently cancelled it, and edge-triggered rules
     never recover a lost edge (same gap as the MT 14:57 ghost). The occupancy-off
     4-min condition makes the sweep safe during visits.
+
+    2026-08-06 - this rule now stands down entirely while timer.ct_shower_hold
+    is active (REQ-HOUSE-019). It was previously ruled out of scope for the
+    latch work and is back in for a different and mandatory reason - the hold is
+    worthless if a 4-min off-rule or its /5 sweep can fire straight through it,
+    and at 4 min this room would undo a hold faster than any other. The
+    substitute backstop is the timer's own 45 min cap, core-enforced and
+    reload-proof, plus the vacancy cancel at P2-clear 12 min in 1786320000005.
+    With the timer idle, or not yet created, the template is True and this rule
+    behaves exactly as it did before. continue_on_error is deliberately still
+    NOT set on the turn_off here - Keith dropped that separately.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -190,6 +226,8 @@
   - trigger: time_pattern
     minutes: /5
   conditions:
+  - condition: template
+    value_template: "{{ states('timer.ct_shower_hold') != 'active' }}"
   - condition: or
     conditions:
     - condition: state
@@ -250,6 +288,19 @@
     if the two ever diverge. The fix is kept because it is free and fails safe, but do
     NOT read this as proof and go "fixing" other rooms on unavailability counts alone;
     check whether that room's trigger was down at the same moment first.
+
+    2026-08-06 (REQ-HOUSE-019) - two changes. First, the LED leg now also
+    requires the LED not to be on already. A redundant turn_on to these
+    onoff-only H1 Pro gangs flipped the LED OFF 2 times in 25 in the 10-day
+    pull, against 0 in 319 for a fresh turn_on and 0 in 231 for the downlights.
+    That toggle would drop the new shower-hold latch mid-shower on the
+    occupant's own next movement, so it is a hard prerequisite, not a tidy-up.
+    The unreachable-downlights escape is preserved verbatim inside brackets -
+    the new term is ANDed in front of the whole of it, so the LED still fires as
+    the only light left when every downlight is unreachable. Second, an active
+    timer.mt_shower_hold is a third bypass arm on the override gate - a hold is
+    a live human assertion of presence and outranks a stale manual-off
+    suppression.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -262,6 +313,8 @@
     - condition: time
       after: '21:00:00'
       before: 06:00:00
+    - condition: template
+      value_template: "{{ is_state('timer.mt_shower_hold','active') }}"
   - condition: or
     conditions:
     - condition: numeric_state
@@ -281,10 +334,10 @@
   actions:
   - if:
     - condition: template
-      value_template: '{{ 6 <= now().hour < 23 or (states(''light.mt_down_1'') in
-        [''unavailable'', ''unknown''] and states(''light.mt_down_2'') in [''unavailable'',
-        ''unknown''] and states(''light.mt_down_3'') in [''unavailable'', ''unknown''])
-        }}'
+      value_template: '{{ states(''light.mt_led'') != ''on'' and (6 <= now().hour <
+        23 or (states(''light.mt_down_1'') in [''unavailable'', ''unknown''] and states(''light.mt_down_2'')
+        in [''unavailable'', ''unknown''] and states(''light.mt_down_3'') in [''unavailable'',
+        ''unknown''])) }}'
     then:
     - action: light.turn_on
       continue_on_error: true
@@ -336,6 +389,16 @@
     timer, or a light switched on in an already-empty room (the 14:57 ghost burned
     3h this way), still gets turned off; the occupancy-off 15-min condition keeps
     the sweep out of live visits.
+
+    2026-08-06 - REQ-HOUSE-019 is now BUILT and this rule stands down entirely
+    while timer.mt_shower_hold is active. That suppression deliberately covers
+    the /5 sweep as well as the motion edge - a sweep-driven off would otherwise
+    undo the hold within 5 minutes and defeat the whole point of it. The
+    substitute backstop is the timer's own 2 h cap, which HA core enforces and a
+    reload cannot lose, plus the vacancy cancel at P2-clear 30 min in
+    1786300000001. With the timer idle, or not yet created, states() returns
+    idle or unknown, the template is True and this rule behaves exactly as it
+    did before.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -344,6 +407,8 @@
   - trigger: time_pattern
     minutes: /5
   conditions:
+  - condition: template
+    value_template: "{{ states('timer.mt_shower_hold') != 'active' }}"
   - condition: or
     conditions:
     - condition: state
@@ -1128,7 +1193,17 @@
     async_run -- so a stricter condition means FEWER runs reach the script and fewer
     warnings. The guard reduces the noise, which makes keeping the warnings as a signal
     a stronger call, not a weaker one. The decision (mode: single, no max_exceeded) is
-    unchanged; only the reasoning was wrong.'
+    unchanged; only the reasoning was wrong.
+
+    2026-08-06 (REQ-HOUSE-019) - the rule now also swallows the arm while
+    timer.mt_shower_hold is active. A hand-pressed LED off during a hold IS the
+    latch release, i.e. "I am done and leaving", and the latch itself switches
+    the downlights off. Letting that same press arm a 1 h override as well would
+    suppress motion lighting for the NEXT visitor for no stated reason. The
+    latch cancels this timer explicitly on both of its branches too, so the
+    swallow is belt and braces against the per-light race - a 4-light group off
+    fires this rule up to 4 times and not all of those runs are ordered after
+    the latch cancel.'
   triggers:
   - trigger: state
     entity_id:
@@ -1145,6 +1220,8 @@
       {{ ctx.parent_id is none
          and ctx.id not in (states.automation | map(attribute='context.id') | list)
          and ctx.id not in (states.script    | map(attribute='context.id') | list) }}
+  - condition: template
+    value_template: "{{ not is_state('timer.mt_shower_hold','active') }}"
   - condition: time
     after: 06:00:00
     before: '21:00:00'
@@ -1156,7 +1233,7 @@
       duration: 01:00:00
   mode: single
 - id: '1786300000001'
-  alias: MT - Cancel override timer on vacancy
+  alias: MT - Cancel override and shower-hold timers on vacancy
   description: >-
     Keith 2026-08-04 + analyst pull 2026-07-25..08-04 - a manual off's intent
     belongs to the current visit; 15 same-room re-entry blocks (3 in this
@@ -1169,25 +1246,55 @@
     Re-entries in the 5-15 min vacancy band stay blocked - the analyst 5-min
     figure is the tuning knob if that grates, at the cost of more shower
     relights. The /5 sweep makes the cancel reload/restart-proof.
+
+    2026-08-06 - this rule now also releases the shower hold
+    (timer.mt_shower_hold, REQ-HOUSE-019), at P2-clear 30 min rather than 15.
+    The two cancels are DELIBERATELY independent `if` blocks with their own
+    vacancy tests, not shared top-level conditions - the hold must survive a
+    15-min quiet spell because that is exactly what a shower looks like to a
+    PIR (the MT off-rule's own 15 min was set at the shortest timeout with
+    zero wrongful offs, and the hold exists to cover the visits it still gets
+    wrong). 30 min is the point at which "no motion at all" stops being
+    plausible for someone still in the room, with the timer's 2 h cap behind
+    it. A shared condition block would have collapsed both cancels onto
+    whichever window was shorter and silently dropped the hold mid-shower.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'off'
     for: 00:15:00
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'off'
+    for: 00:30:00
   - trigger: time_pattern
     minutes: /5
-  conditions:
-  - condition: state
-    entity_id: timer.mt_manual_override
-    state: active
-  - condition: state
-    entity_id: binary_sensor.mt_p2_occupancy
-    state: 'off'
-    for: 00:15:00
+  conditions: []
   actions:
-  - action: timer.cancel
-    target:
+  - if:
+    - condition: state
       entity_id: timer.mt_manual_override
+      state: active
+    - condition: state
+      entity_id: binary_sensor.mt_p2_occupancy
+      state: 'off'
+      for: 00:15:00
+    then:
+    - action: timer.cancel
+      target:
+        entity_id: timer.mt_manual_override
+  - if:
+    - condition: state
+      entity_id: timer.mt_shower_hold
+      state: active
+    - condition: state
+      entity_id: binary_sensor.mt_p2_occupancy
+      state: 'off'
+      for: 00:30:00
+    then:
+    - action: timer.cancel
+      target:
+        entity_id: timer.mt_shower_hold
   mode: single
 - id: '1786104000001'
   alias: House - Lights off backstop while away
@@ -1204,6 +1311,13 @@
     reason) - anyone up and about crosses the LR and the camera welcome disarms
     away anyway. Kitchen, corridor, MBR, BR2 wardrobe strip and the misc drivers
     have no HA-visible presence and are swept unconditionally.
+
+    2026-08-06 (REQ-HOUSE-019) - the MT and CT branches additionally stand down
+    while that room's shower hold is active. A hold means a human asserted by
+    hand that they are in the room, which is strictly better evidence than a PIR
+    reading clear, and away can be armed with people still in the flat. Without
+    this the /5 sweep would black out a held toilet within 5 minutes and no
+    other rule would ever relight it. The other room branches are unchanged.
   triggers:
   - trigger: time_pattern
     minutes: /5
@@ -1256,7 +1370,8 @@
         - light.study_desk_strip
   - if:
     - condition: template
-      value_template: '{{ states(''binary_sensor.mt_p2_occupancy'') != ''on'' }}'
+      value_template: '{{ states(''binary_sensor.mt_p2_occupancy'') != ''on'' and
+        states(''timer.mt_shower_hold'') != ''active'' }}'
     then:
     - action: light.turn_off
       continue_on_error: true
@@ -1268,7 +1383,8 @@
         - light.mt_down_3
   - if:
     - condition: template
-      value_template: '{{ states(''binary_sensor.ct_p2_occupancy'') != ''on'' }}'
+      value_template: '{{ states(''binary_sensor.ct_p2_occupancy'') != ''on'' and
+        states(''timer.ct_shower_hold'') != ''active'' }}'
     then:
     - action: light.turn_off
       continue_on_error: true
@@ -1433,3 +1549,372 @@
             feed unproven, bridged 2026-08-04), so it only got another off command.'
   mode: parallel
   max: 10
+- id: '1786320000001'
+  alias: MT - Shower hold latch (manual LED)
+  description: >-
+    Keith 2026-08-06 (REQ-HOUSE-019). The MT LED is the room's human-asserted
+    occupancy signal, because the P2 is a PIR and cannot see a person standing
+    still in a shower. A hand-pressed LED ON means "I am here, do not switch
+    off" and arms timer.mt_shower_hold for 2 h; a hand-pressed LED OFF means
+    "I am done and leaving" and switches the three downlights off immediately.
+    Keith's words - "I will only off the LED when I'm done. turning off the LED,
+    you should also proceed to turn off the other 3 downlights."
+
+    The immediate off is the fix for a measured defect. On 2026-08-05 at
+    22:24:08 he pressed the CT LED off and the downlights burned another
+    4 min 59 s until the 4-min off-rule fired at 22:29:07. The same gap exists
+    on the MT at 15 min.
+
+    from: 'on' / from: 'off' on the triggers is NOT cosmetic. A bare to: 'off'
+    also fires on unavailable -> off, i.e. a Matter node RECOVERING, which
+    happened twice per LED in the 10 days to 2026-08-06. Under these semantics
+    that would black out an occupied room on a network glitch.
+
+    The release branch is deliberately NOT gated on the hold - Keith's
+    instruction is unconditional, so every hand LED-off darkens the room. Only
+    the timer cancels are conditional. What DOES protect it is the pair of
+    ownership tests below plus the solo-press test after the 8 s delay - a
+    grouped off (script, sweep, hub-side group command) moves a downlight
+    within 8 s of the LED and is rejected, so only a genuinely solo LED press
+    reaches the turn_off.
+
+    Arming takes any parent-less LED ON including voice; releasing needs a solo
+    LED OFF with no downlight movement +/-8 s (12 of 40 offs in the pull were
+    grouped, 28 solo). That asymmetry is intentional - a wrong arm costs at
+    most a delayed off, a wrong release costs a dark occupied toilet.
+  triggers:
+  - {trigger: state, entity_id: light.mt_led, from: 'off', to: 'on',  id: arm}
+  - {trigger: state, entity_id: light.mt_led, from: 'on',  to: 'off', id: release}
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
+  # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
+  # automation/script rewrites its own context slot within a second of a long
+  # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
+  # after the ct_led off, so this same test after a delay returns False and lets
+  # an HA sweep masquerade as a hand press - which now blacks out the room.
+  # Moving it into actions: silently reintroduces that defect.
+  - condition: template
+    value_template: >-
+      {% set ctx = trigger.to_state.context.id %}
+      {{ ctx not in (states.automation   | map(attribute='context.id') | list)
+         and ctx not in (states.script       | map(attribute='context.id') | list)
+         and ctx not in (states.conversation | map(attribute='context.id') | list) }}
+  actions:
+  - choose:
+    - conditions: [{condition: trigger, id: arm}]
+      sequence:
+      - {action: timer.start,  target: {entity_id: timer.mt_shower_hold}, data: {duration: '02:00:00'}}
+      - {action: timer.cancel, target: {entity_id: timer.mt_manual_override}}
+    - conditions: [{condition: trigger, id: release}]
+      sequence:
+      - delay: 00:00:08
+      - condition: template
+        value_template: >-
+          {{ ([states.light.mt_down_1, states.light.mt_down_2, states.light.mt_down_3]
+              | map(attribute='last_changed') | map('as_timestamp') | list
+              | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
+      # ORDER IS LOAD-BEARING: cancel the hold BEFORE the turn_off, or the MT
+      # relight rule (1786320000002) sees a hold-active downlight-off and fights it.
+      - if: [{condition: state, entity_id: timer.mt_shower_hold, state: active}]
+        then:
+        - {action: timer.cancel, target: {entity_id: timer.mt_shower_hold}}
+        - {action: timer.cancel, target: {entity_id: timer.mt_manual_override}}
+      - action: light.turn_off
+        continue_on_error: true
+        target: {entity_id: [light.mt_down_1, light.mt_down_2, light.mt_down_3]}
+  mode: queued
+  max: 5
+- id: '1786320000002'
+  alias: MT - Relight downlights while shower hold active
+  description: >-
+    Keith 2026-08-06 (REQ-HOUSE-019). The MT's dominant off-switching cause is
+    NOT an HA rule - roughly 69% of the room's offs come from a hub-side Aqara
+    rule firing about 30 s off the hub's own occupancy edge, all three
+    downlights inside 232 ms, which HA can neither see nor stop. Suppressing
+    HA's own off-rules while a shower hold runs therefore only fixes HA's half
+    of the problem. This rule is the other half - while the hold is active, a
+    downlight that goes off with no HA-visible cause is put back.
+
+    Downlights only, never the LED. The LED is the human's signal and the room
+    must never argue with it - if HA relit the LED, Keith's release press would
+    be undone and he could not leave.
+
+    Not a loop, but deliberately bounded: worst case the hub cuts, this relights
+    60 s later, and the pair ping-pongs at about once a minute until the 2 h cap
+    expires or the room reports vacant for 30 min. That is the accepted cost of
+    the hub rule Keith has not yet deleted; the real fix is deleting it in the
+    Aqara app.
+
+    The 60 s cooldown reads this automation's own last_triggered via `this`, so
+    it does not depend on the entity_id slug (those are frozen at first alias in
+    this house and lie about their rule). If that template ever fails it
+    evaluates False and the rule simply does not relight - it degrades to the
+    pre-2026-08-06 world rather than to a fight.
+
+    5 s settle before the turn_on so a hub-side group cut has finished landing
+    and one command covers all three. mode: single plus the cooldown means a
+    three-downlight group off produces one relight, not three.
+
+    No CT equivalent. The CT has no hub-side off rule and its regression
+    evidence (ct_down_1 83.9% / ct_down_2 71.0% unavailable in the pull) makes
+    an automatic relight there more likely to fight a dead radio than a ghost.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.mt_down_1
+    - light.mt_down_2
+    - light.mt_down_3
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: >-
+      {% set lt = this.attributes.get('last_triggered') %}
+      {{ lt is none or (as_timestamp(now()) - as_timestamp(lt)) > 60 }}
+  - condition: state
+    entity_id: timer.mt_shower_hold
+    state: active
+  # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
+  # automation/script rewrites its own context slot within a second of a long
+  # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
+  # after the ct_led off, so this same test after a delay returns False and lets
+  # an HA sweep masquerade as a hand press. Here that would mean relighting
+  # against script.leaving_home or a voice "turn the toilet lights off".
+  # Moving it into actions: silently reintroduces that defect.
+  - condition: template
+    value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
+  - condition: template
+    value_template: >-
+      {% set ctx = trigger.to_state.context.id %}
+      {{ ctx not in (states.automation   | map(attribute='context.id') | list)
+         and ctx not in (states.script       | map(attribute='context.id') | list)
+         and ctx not in (states.conversation | map(attribute='context.id') | list) }}
+  actions:
+  - delay: 00:00:05
+  - action: light.turn_on
+    continue_on_error: true
+    target:
+      entity_id:
+      - light.mt_down_1
+      - light.mt_down_2
+      - light.mt_down_3
+    data:
+      brightness_pct: >-
+        {% set h = now().hour %}
+        {% if h >= 6 and h < 12 %}70
+        {% elif h >= 12 and h < 18 %}80
+        {% elif h >= 18 and h < 21 %}55
+        {% elif h >= 21 and h < 23 %}30
+        {% else %}12
+        {% endif %}
+      color_temp_kelvin: >-
+        {% set h = now().hour %}
+        {% if h >= 6 and h < 12 %}4000
+        {% elif h >= 12 and h < 18 %}4500
+        {% elif h >= 18 and h < 21 %}3000
+        {% elif h >= 21 and h < 23 %}2702
+        {% else %}2702
+        {% endif %}
+  mode: single
+- id: '1786320000003'
+  alias: CT - Shower hold latch (manual LED)
+  description: >-
+    Keith 2026-08-06 (REQ-HOUSE-019), chosen against ha-architect's MT-only
+    recommendation with the CT regression evidence stated beforehand. A
+    hand-pressed CT LED ON arms timer.ct_shower_hold for 45 min; a hand-pressed
+    LED OFF cancels it and switches both downlights off immediately.
+
+    This is the room the immediate-off was measured in. On 2026-08-05 at
+    22:24:08 Keith pressed the CT LED off and the downlights burned another
+    4 min 59 s until the 4-min off-rule fired at 22:29:07.
+
+    45 min, not the MT's 2 h - the CT is a pass-through toilet, so a stale hold
+    costs more here and a genuinely long occupancy is less plausible.
+
+    from: 'on' / from: 'off' on the triggers is NOT cosmetic. A bare to: 'off'
+    also fires on unavailable -> off, i.e. a Matter node RECOVERING, which
+    happened twice per LED in the 10 days to 2026-08-06 and is a live risk on
+    this room's radios in particular. Under these semantics that would black out
+    an occupied room on a network glitch.
+
+    The release branch is deliberately NOT gated on the hold - Keith's
+    instruction is unconditional, so every hand LED-off darkens the room. Only
+    the timer cancels are conditional. The ownership tests plus the solo-press
+    test after the 8 s delay are what keep an HA or hub group-off from
+    masquerading as that press.
+  triggers:
+  - {trigger: state, entity_id: light.ct_led, from: 'off', to: 'on',  id: arm}
+  - {trigger: state, entity_id: light.ct_led, from: 'on',  to: 'off', id: release}
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
+  # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
+  # automation/script rewrites its own context slot within a second of a long
+  # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
+  # after the ct_led off, so this same test after a delay returns False and lets
+  # an HA sweep masquerade as a hand press - which now blacks out the room.
+  # Moving it into actions: silently reintroduces that defect.
+  - condition: template
+    value_template: >-
+      {% set ctx = trigger.to_state.context.id %}
+      {{ ctx not in (states.automation   | map(attribute='context.id') | list)
+         and ctx not in (states.script       | map(attribute='context.id') | list)
+         and ctx not in (states.conversation | map(attribute='context.id') | list) }}
+  actions:
+  - choose:
+    - conditions: [{condition: trigger, id: arm}]
+      sequence:
+      - {action: timer.start,  target: {entity_id: timer.ct_shower_hold}, data: {duration: '00:45:00'}}
+      - {action: timer.cancel, target: {entity_id: timer.ct_manual_override}}
+    - conditions: [{condition: trigger, id: release}]
+      sequence:
+      - delay: 00:00:08
+      - condition: template
+        value_template: >-
+          {{ ([states.light.ct_down_1, states.light.ct_down_2]
+              | map(attribute='last_changed') | map('as_timestamp') | list
+              | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
+      # ORDER IS LOAD-BEARING: cancel the hold BEFORE the turn_off, or the MT
+      # relight rule (1786320000002) sees a hold-active downlight-off and fights it.
+      - if: [{condition: state, entity_id: timer.ct_shower_hold, state: active}]
+        then:
+        - {action: timer.cancel, target: {entity_id: timer.ct_shower_hold}}
+        - {action: timer.cancel, target: {entity_id: timer.ct_manual_override}}
+      - action: light.turn_off
+        continue_on_error: true
+        target: {entity_id: [light.ct_down_1, light.ct_down_2]}
+  mode: queued
+  max: 5
+- id: '1786320000004'
+  alias: CT - Start override timer on manual off (day only)
+  description: >-
+    Keith 2026-08-06 (REQ-CT-003). Mirror of the MT rule 1786025520001 - when a
+    CT light is turned off during day hours with no HA-visible cause (a wall
+    switch, or a hand press) start the CT-scoped override timer so the CT
+    on-rule stands down instead of relighting on the exit motion. Evidence over
+    the 10-day pull is 7 saves to 3 hurts (2.3 to 1), better supported than the
+    MT rule's live 1.5 to 1 - which is why the CT gets one at all after the
+    LR/BR3 overrides were removed on 2026-08-04 for the opposite reason.
+
+    20 min, not the MT's 1 h. The CT's off-rule is 4 min against the MT's 15, so
+    a stale suppression bites sooner and for a larger share of a visit.
+
+    The gate is 06:00-23:00, deliberately 23:00 and NOT a copy of the MT's
+    21:00. 23:00 is this room's own night boundary - the CT on-rule already
+    switches to its downlights-only night tier at 23:00 - and a copied 21:00
+    would have left the 2026-08-05 22:24:08 press outside the gate entirely,
+    i.e. the exact press that motivated this work would not have armed anything.
+    Night manual off does not start the timer; Keith wants motion to always
+    relight at night (2026-08-02).
+
+    THE OWNERSHIP GUARD IS HERE FROM DAY ONE, unlike the MT rule which shipped
+    without it and had to be corrected in 4500cf6. Without it this rule would
+    have armed spuriously 8 times in 10 days - 6 from Jarvis, 1 from the CT
+    off-rule's own /5 sweep, 1 from the away backstop. HA sets a run's context
+    parent_id to None whenever the trigger carried no context at all, so a
+    time_pattern sweep and a script's own run context are byte-for-byte
+    indistinguishable from a wall press on parentage alone; user_id is None in
+    those cases too. The context-id test fixes that - when an automation, script
+    or conversation agent acts, the light's new state and that entity's own
+    state share one context id.
+
+    The conversation arm is a DELIBERATE divergence from the MT rule, which
+    omits it so voice offs can arm the MT override. Here the evidence says
+    otherwise - 6 of the 8 spurious arms were Jarvis, so a CT voice off does NOT
+    arm the override. If Keith later wants "Jarvis, lights off" to suppress the
+    CT relight, drop that one arm.
+
+    Same known-and-accepted behaviour as the MT rule: it fires once per light,
+    so a 3-light group off spawns up to 3 runs and mode: single drops the
+    overlaps with a log warning. Harmless - timer.start would only restart the
+    same 20 min - and the warnings are kept as a forensic signal that several CT
+    lights went off together with no HA-visible cause.
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.ct_led
+    - light.ct_down_1
+    - light.ct_down_2
+    from: 'on'
+    to: 'off'
+  conditions:
+  - condition: template
+    value_template: >-
+      {% set ctx = trigger.to_state.context %}
+      {{ ctx.parent_id is none
+         and ctx.id not in (states.automation   | map(attribute='context.id') | list)
+         and ctx.id not in (states.script       | map(attribute='context.id') | list)
+         and ctx.id not in (states.conversation | map(attribute='context.id') | list) }}
+  - condition: template
+    value_template: "{{ not is_state('timer.ct_shower_hold','active') }}"
+  - condition: time
+    after: 06:00:00
+    before: '23:00:00'
+  actions:
+  - action: timer.start
+    target:
+      entity_id: timer.ct_manual_override
+    data:
+      duration: 00:20:00
+  mode: single
+- id: '1786320000005'
+  alias: CT - Cancel override and shower-hold timers on vacancy
+  description: >-
+    Keith 2026-08-06 (REQ-CT-003 + REQ-HOUSE-019). Mirror of the MT rule
+    1786300000001 with the CT's own, much shorter windows - a manual off's
+    intent belongs to the current visit, so both suppressions are released once
+    the room is demonstrably empty rather than waiting for their caps.
+
+    Override cancel at P2-clear 4 min, matched to the CT off-rule's own vacancy
+    definition so this never believes the room empty sooner than the rule that
+    switches its lights off. Shower-hold cancel at P2-clear 12 min - three times
+    longer, because 4 min of stillness is exactly what a shower looks like to a
+    PIR and the hold exists to cover the visits the 4-min rule gets wrong.
+
+    The two cancels are DELIBERATELY independent `if` blocks with their own
+    vacancy tests, not shared top-level conditions. A shared block would have
+    collapsed both onto the shorter window and silently dropped the hold
+    mid-shower.
+
+    The /5 sweep trigger makes both cancels reload- and restart-proof; an
+    edge-triggered rule never recovers a lost edge, which is how the CT lights
+    once sat on for 50+ minutes.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'off'
+    for: 00:04:00
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'off'
+    for: 00:12:00
+  - trigger: time_pattern
+    minutes: /5
+  conditions: []
+  actions:
+  - if:
+    - condition: state
+      entity_id: timer.ct_manual_override
+      state: active
+    - condition: state
+      entity_id: binary_sensor.ct_p2_occupancy
+      state: 'off'
+      for: 00:04:00
+    then:
+    - action: timer.cancel
+      target:
+        entity_id: timer.ct_manual_override
+  - if:
+    - condition: state
+      entity_id: timer.ct_shower_hold
+      state: active
+    - condition: state
+      entity_id: binary_sensor.ct_p2_occupancy
+      state: 'off'
+      for: 00:12:00
+    then:
+    - action: timer.cancel
+      target:
+        entity_id: timer.ct_shower_hold
+  mode: single

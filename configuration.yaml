@@ -17,10 +17,40 @@ scene: !include scenes.yaml
 # the MT motion-on rule, cancelled early once the MT has been P2-clear 15 min
 # (exit confirmed, matched to the MT off-rule's vacancy definition); 1 h is
 # the hard cap. restore: true so an active suppression survives a restart.
+#
+# Toilet shower-hold latches (Keith 2026-08-06, REQ-HOUSE-019). A hand-pressed
+# toilet LED ON means "I am here, do not switch off" and arms the room's hold;
+# a hand-pressed LED OFF means "I am done" and both cancels the hold AND
+# switches the room's downlights off immediately (before this, the 22:24:08
+# CT press on 2026-08-05 left the downlights burning another 4m59s until the
+# 4-min off-rule fired). While a hold is active the room's off-rule, its /5
+# sweep and the away backstop all stand down - the timer's core-enforced expiry
+# is the substitute backstop, which is why the caps are hard limits and not
+# advisory. MT 2 h / CT 45 min match each room's realistic longest visit.
+#
+# CT manual override (Keith 2026-08-06, REQ-CT-003). Same idea as the MT one
+# below but 20 min, not 1 h: the CT is a pass-through toilet with a 4-min
+# off-rule, so a stale suppression hurts sooner. Evidence 7 saves to 3 hurts
+# (2.3:1) over the 10-day pull, better supported than the MT's live 1.5:1.
+#
+# restore: true on all three so an active hold or suppression survives a
+# restart - a restart mid-shower must not un-hold the room.
 timer:
   mt_manual_override:
     name: MT Manual Override
     duration: "01:00:00"
+    restore: true
+  mt_shower_hold:
+    name: MT Shower Hold
+    duration: "02:00:00"
+    restore: true
+  ct_shower_hold:
+    name: CT Shower Hold
+    duration: "00:45:00"
+    restore: true
+  ct_manual_override:
+    name: CT Manual Override
+    duration: "00:20:00"
     restore: true
 
 # House-wide "someone is moving" signal (Keith 2026-08-03). Holds 'on' for
