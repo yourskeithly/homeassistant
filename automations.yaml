@@ -1918,3 +1918,463 @@
       target:
         entity_id: timer.ct_shower_hold
   mode: single
+- id: '1786406400001'
+  alias: MT - Catch-all lights off after no motion 30 min
+  description: >-
+    Keith 2026-08-06 (REQ-HOUSE-020). "In case someone forgets to turn off the
+    LED" - after 30 minutes with no movement every MT light is switched off,
+    with three flashes first as the occupant's warning. This is a CATCH-ALL: it
+    is deliberately ungated. It fires THROUGH an active timer.mt_shower_hold,
+    through timer.mt_manual_override, at any hour, whether or not away is
+    armed. Firing through the hold is the entire point and is a STATED
+    ASSUMPTION on Keith's reading of his own words - a forgotten LED press is
+    exactly what arms the hold, and the hold is what stands the ordinary 15-min
+    off-rule (1785902400002) and the MT branch of the away backstop
+    (1786104000001) down. If Keith wants the hold respected after all, the
+    single reversal is to add
+    `condition: template  {{ states('timer.mt_shower_hold') != 'active' }}`
+    to conditions: - nothing else in this rule depends on that choice.
+
+    NOT a tightening of the room's timeout. 15 min remains the MT off-rule and
+    is untouched (REQ-MT-002, CLOSED). This only reaches lights that no other
+    rule can: (a) a hold kept alive past its own vacancy release by MBR-doorway
+    pollution of the MT P2, running to the 2 h cap; (b) the P2 reading
+    unavailable, which makes `state: 'off' for:` evaluate False and silently
+    disables BOTH the off-rule and the hold's vacancy cancel - measured at 64
+    min/4 episodes on the MT and 905 min/9 episodes (one of 12 h) on the CT
+    over the 7 days to 2026-08-06; (c) a light that comes on in a room the
+    house believes is empty; (d) a suppression that outlives its room.
+
+    TIMING. The trigger is PIR-clear 29:30, not 30:00, and the off lands at
+    about 30:04. Two reasons, both load-bearing. First, the warning then
+    precedes Keith's stated deadline instead of trailing it by 33 s. Second,
+    E7: 1786300000001 cancels timer.mt_shower_hold at PIR-clear 30:00 on the
+    same edge, which re-arms the 15-min off-rule's /5 sweep. Starting at 29:30
+    means the three flashes are always complete (by 29:34) before that window
+    opens, so the worst case is a 4-second race in which the room goes dark
+    from the other rule with the warning already delivered - never a flash cut
+    short.
+
+    "No movement" is time-since-last-change arithmetic, NOT
+    `state: 'off' for: 00:30:00`. The latter returns False on an unavailable
+    sensor, i.e. it switches this rule off in one of the situations it exists
+    for. The template treats unavailable/unknown as "not moving" and restarts
+    the clock from the moment the sensor died, so a genuine occupant gets a
+    full fresh 30 min after a PIR failure. ACCEPTED RESIDUAL, stated to Keith:
+    with a dead PIR a genuinely occupied toilet goes dark at 30 min and waving
+    cannot rescue it - only the wall plate, which is at arm's reach. The
+    `s is not none` arm fails CLOSED if the entity is missing entirely;
+    without it there would be no time reference and the /5 sweep would degrade
+    this into a 5-minute off-rule.
+
+    THE FLASH IS A BRIGHTNESS DIP, not off/on, wherever a downlight is lit.
+    Nothing in this house supports flash: or effect: - both LEDs report
+    supported_features 0 and all five downlights report 32 (TRANSITION only),
+    effect_list None - so the warning has to be scripted. The dip is chosen
+    over off/on for four independent reasons. (1) It produces no on->off state
+    transition, so it is not even a trigger match for the shower-hold latch
+    (1786320000001), the override starter (1786025520001) or the relight rule
+    (1786320000002) - they are designed out, not merely guarded. (2) It cannot
+    reach the away ghost escalation (1786190000001), whose guard is only
+    parent_id/user_id and which WOULD pass on a sweep-driven run (a time_pattern
+    trigger carries no context, so parent_id is None) - an off->on edge on
+    mt_down_2 or mt_down_3 while away is armed and house_activity is clear would
+    make this rule cut a wall gang on the second flash cycle. brightness_pct: 1
+    maps to Matter level 3, not 0, so the OnOff cluster is never touched and
+    the entity never reports 'off'. MEASURED 2026-08-06 on light.mt_down_2 (the
+    only downlight with a history-confirmed gang mapping): brightness_pct 1
+    produced brightness 3, the state string read 'on' in every one of 34 REST
+    samples at 8.1 Hz and in every websocket state row, and last_changed did
+    not move once across three full flash cycles. (3) It does not exercise the
+    H1 Pro relay six times. (4) It sidesteps number.mt_down_*_on_level = 255
+    entirely: a bare turn_on after a flash-off drives the fixture to full
+    brightness, which at 03:00 is a 100% blast in place of the 12% night tier.
+    Every restore frame therefore carries explicit brightness_pct AND
+    color_temp_kelvin from the same ladder as the on-rule 1781711024405 - never
+    a bare turn_on. The dip changes last_updated but NOT last_changed, so it is
+    invisible to every last_changed-based guard in the house, including the
+    latch's own +/-8 s solo-press test.
+
+    The LED on/off fallback runs only when the LED is the room's only lit
+    fixture. It ends with the LED ON, so the last arm-capable off->on edge is
+    ~31 s before the terminal timer cancels, and it never issues a turn_on to
+    an already-lit LED (the 2-in-25 toggle-off defect from REQ-HOUSE-019
+    Finding 1 cannot be reached).
+
+    ORDER IS LOAD-BEARING, three times over. (i) timer.mt_shower_hold is
+    cancelled BEFORE the turn_off, exactly as the latch does it, so
+    1786320000002 cannot see a hold-active downlight-off and relight the room
+    5 s later. (ii) The turn_off lives in this automation's own actions and is
+    NOT the last step - the 2 s delay and the final cancels keep the run alive
+    past it. A script whose last act is a turn_off, or an automation that ends
+    on one, writes its terminal state with a FRESH context (measured: this
+    room's latch run of 00:06:02 rewrote its slot at 00:06:11 with a new
+    context id), which defeats the context-id ownership guards in
+    1786025520001/1786320000001/1786320000002 and would let this rule's own
+    off masquerade as a hand press. (iii) The final unconditional cancel of
+    BOTH timers is strictly after every transition this run can produce, so
+    even a hypothetical false arm is erased rather than left to suppress the
+    off-rule and the away backstop for the next 2 h.
+
+    NOT DONE HERE, deliberately: no power gang is touched (REQ-HOUSE-010,
+    power_on_behaviour stays on, and cutting a gang orphans the room's
+    Thread-routed P2); no select.*_power_on_behaviour is written; no attempt is
+    made to fight the hub-side Aqara rule that does ~69% of this room's
+    off-switching.
+
+    WHAT THIS DOES NOT FIX: MBR-doorway pollution of the MT P2 keeps resetting
+    the clock with nobody in the toilet, so case (a) above is mitigated only
+    when the pollution stops for 30 min. The 2 h timer cap remains the backstop
+    for that. Also note script.good_night deliberately touches neither toilet,
+    so it is not and never was a fallback here.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to: 'off'
+    for: '00:29:30'
+  - trigger: time_pattern
+    minutes: /5
+  conditions:
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.mt_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (now() - s.last_changed).total_seconds() >= 1770 }}
+  - condition: or
+    conditions:
+    - {condition: state, entity_id: light.mt_led,    state: 'on'}
+    - {condition: state, entity_id: light.mt_down_1, state: 'on'}
+    - {condition: state, entity_id: light.mt_down_2, state: 'on'}
+    - {condition: state, entity_id: light.mt_down_3, state: 'on'}
+  actions:
+  - variables:
+      lit_downs: >-
+        {{ expand('light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3')
+           | selectattr('state', 'eq', 'on')
+           | map(attribute='entity_id') | list }}
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ lit_downs | count > 0 }}'
+      sequence:
+      - repeat:
+          count: 3
+          sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: '{{ lit_downs }}'}
+            data:
+              brightness_pct: 1
+          - delay: {milliseconds: 600}
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: '{{ lit_downs }}'}
+            data:
+              brightness_pct: >-
+                {% set h = now().hour %}
+                {% if h >= 6 and h < 12 %}70
+                {% elif h >= 12 and h < 18 %}80
+                {% elif h >= 18 and h < 21 %}55
+                {% elif h >= 21 and h < 23 %}30
+                {% else %}12
+                {% endif %}
+              color_temp_kelvin: >-
+                {% set h = now().hour %}
+                {% if h >= 6 and h < 12 %}4000
+                {% elif h >= 12 and h < 18 %}4500
+                {% elif h >= 18 and h < 21 %}3000
+                {% elif h >= 21 and h < 23 %}2702
+                {% else %}2702
+                {% endif %}
+          - delay: {milliseconds: 800}
+    - conditions:
+      - condition: state
+        entity_id: light.mt_led
+        state: 'on'
+      sequence:
+      - repeat:
+          count: 3
+          sequence:
+          - action: light.turn_off
+            continue_on_error: true
+            target: {entity_id: light.mt_led}
+          - delay: {milliseconds: 600}
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: light.mt_led}
+          - delay: {milliseconds: 800}
+    default:
+    - stop: Room went dark before the warning - nothing to do
+  - wait_template: "{{ is_state('binary_sensor.mt_p2_occupancy', 'on') }}"
+    timeout: '00:00:30'
+    continue_on_timeout: true
+  - if:
+    - condition: template
+      value_template: '{{ wait.completed }}'
+    then:
+    - stop: Movement during flash or grace - catch-all cancelled, lights left on
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.mt_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (now() - s.last_changed).total_seconds() >= 1770 }}
+  - if:
+    - condition: or
+      conditions:
+      - {condition: state, entity_id: light.mt_led,    state: 'on'}
+      - {condition: state, entity_id: light.mt_down_1, state: 'on'}
+      - {condition: state, entity_id: light.mt_down_2, state: 'on'}
+      - {condition: state, entity_id: light.mt_down_3, state: 'on'}
+    then:
+    - action: timer.cancel
+      target: {entity_id: timer.mt_shower_hold}
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id:
+        - light.mt_led
+        - light.mt_down_1
+        - light.mt_down_2
+        - light.mt_down_3
+  - delay: '00:00:02'
+  - action: timer.cancel
+    target:
+      entity_id:
+      - timer.mt_shower_hold
+      - timer.mt_manual_override
+  mode: single
+  max_exceeded: silent
+- id: '1786406400002'
+  alias: CT - Catch-all lights off after no motion 30 min
+  description: >-
+    Keith 2026-08-06 (REQ-HOUSE-020). "In case someone forgets to turn off the
+    LED" - after 30 minutes with no movement every CT light is switched off,
+    with three flashes first as the occupant's warning. This is a CATCH-ALL: it
+    is deliberately ungated. It fires THROUGH an active timer.ct_shower_hold,
+    through timer.ct_manual_override, at any hour, whether or not away is
+    armed. Firing through the hold is the entire point and is a STATED
+    ASSUMPTION on Keith's reading of his own words - a forgotten LED press is
+    exactly what arms the hold, and the hold is what stands the ordinary 4-min
+    off-rule (1785902400001) and the CT branch of the away backstop
+    (1786104000001) down. If Keith wants the hold respected after all, the
+    single reversal is to add
+    `condition: template  {{ states('timer.ct_shower_hold') != 'active' }}`
+    to conditions: - nothing else in this rule depends on that choice.
+
+    NOT a tightening of the room's timeout. 4 min remains the CT off-rule and
+    is untouched (REQ-CT-002). This only reaches lights that no other rule can:
+    (a) a hold kept alive past its own vacancy release, running to the 45-min
+    cap; (b) the P2 reading unavailable, which makes `state: 'off' for:`
+    evaluate False and silently disables BOTH the off-rule and the hold's
+    vacancy cancel - measured at 905 min/9 episodes (one of 12 h) on the CT and
+    64 min/4 episodes on the MT over the 7 days to 2026-08-06; (c) a light that
+    comes on in a room the house believes is empty; (d) a suppression that
+    outlives its room.
+
+    On the CT this rule will almost never be what fires. 1786320000005 releases
+    the hold at PIR-clear 12 min and the 4-min off-rule's sweep darkens the room
+    by ~12:05, so 30 min is 2.5x the existing release and is NOT a tightening.
+    Its real job here is the PIR-unavailable hole - when
+    binary_sensor.ct_p2_occupancy is unavailable, the `state: 'off' for:`
+    conditions in BOTH 1785902400001 and 1786320000005 evaluate False, so no HA
+    rule can darken this room at all. That was true for 905 minutes over 7 days,
+    including one continuous 12-hour episode from 2026-08-04 07:38:26.
+
+    TIMING. The trigger is PIR-clear 29:30, not 30:00, and the off lands at
+    about 30:04, so the warning precedes Keith's stated deadline instead of
+    trailing it by 33 s. Every number here is identical to the MT catch-all's by
+    deliberate choice - Keith asked for this to be consistent across both
+    toilets, so the 29:30 / 1770 s / 3 cycles / 600 ms / 800 ms / 30 s grace /
+    2 s figures are shared verbatim and must be changed in both rooms or
+    neither. Note the MT's E7 hold-cancel race does not arise here: this room's
+    cancel rule 1786320000005 fires at PIR-clear 12 min, 17 minutes before this
+    rule starts, so there is no collision window to lose.
+
+    "No movement" is time-since-last-change arithmetic, NOT
+    `state: 'off' for: 00:30:00`. The latter returns False on an unavailable
+    sensor, i.e. it switches this rule off in one of the situations it exists
+    for. The template treats unavailable/unknown as "not moving" and restarts
+    the clock from the moment the sensor died, so a genuine occupant gets a
+    full fresh 30 min after a PIR failure. ACCEPTED RESIDUAL, stated to Keith:
+    with a dead PIR a genuinely occupied toilet goes dark at 30 min and waving
+    cannot rescue it - only the wall plate, which is at arm's reach. The
+    `s is not none` arm fails CLOSED if the entity is missing entirely;
+    without it there would be no time reference and the /5 sweep would degrade
+    this into a 5-minute off-rule.
+
+    THE FLASH IS A BRIGHTNESS DIP, not off/on, wherever a downlight is lit.
+    Nothing in this house supports flash: or effect: - both LEDs report
+    supported_features 0 and all five downlights report 32 (TRANSITION only),
+    effect_list None - so the warning has to be scripted. The dip is chosen
+    over off/on for four independent reasons. (1) It produces no on->off state
+    transition, so it is not even a trigger match for the shower-hold latch
+    (1786320000003) or the override starter (1786320000004) - they are designed
+    out, not merely guarded. (2) There is no CT relight rule and no CT downlight
+    is in the away ghost escalation's trigger list, so this room's dip has
+    strictly less exposure than the MT's. The hold is still cancelled before the
+    turn_off, for symmetry and so the two rooms cannot drift.
+    brightness_pct: 1 maps to Matter level 3, not 0, so the OnOff cluster is
+    never touched and the entity never reports 'off'. MEASURED 2026-08-06 on the
+    MT's light.mt_down_2 (the CT downlights were unavailable at the time, both
+    their gangs being off): brightness_pct 1 produced brightness 3, the state
+    string read 'on' in every one of 34 REST samples at 8.1 Hz and in every
+    websocket state row, and last_changed did not move once across three full
+    flash cycles. (3) It does not exercise the H1 Pro relay six times. (4) It
+    sidesteps number.ct_down_*_on_level = 255 entirely: a bare turn_on after a
+    flash-off drives the fixture to full brightness, which at 03:00 is a 100%
+    blast in place of the 12% night tier. Every restore frame therefore carries
+    explicit brightness_pct AND color_temp_kelvin from the same ladder as the
+    CT on-rule - never a bare turn_on. The dip changes last_updated but NOT
+    last_changed, so it is invisible to every last_changed-based guard in the
+    house, including the latch's own +/-8 s solo-press test.
+
+    The LED on/off fallback runs only when the LED is the room's only lit
+    fixture, which on this room is the NORMAL case rather than the exception:
+    light.ct_down_1 and light.ct_down_2 sit behind wall gangs that are routinely
+    off, and they read unavailable whenever those gangs are cut. It ends with
+    the LED ON, so the last arm-capable off->on edge is ~31 s before the
+    terminal timer cancels, and it never issues a turn_on to an already-lit LED
+    (the 2-in-25 toggle-off defect from REQ-HOUSE-019 Finding 1 cannot be
+    reached).
+
+    ORDER IS LOAD-BEARING, three times over. (i) timer.ct_shower_hold is
+    cancelled BEFORE the turn_off, exactly as the latch does it. There is no CT
+    relight rule for this to defend against today, but the ordering is kept
+    identical to the MT's so the two rooms cannot drift and so adding one later
+    is safe. (ii) The turn_off lives in this automation's own actions and is
+    NOT the last step - the 2 s delay and the final cancels keep the run alive
+    past it. A script whose last act is a turn_off, or an automation that ends
+    on one, writes its terminal state with a FRESH context (measured on the MT
+    latch: a run of 00:06:02 rewrote its slot at 00:06:11 with a new context
+    id), which defeats the context-id ownership guards in
+    1786320000003/1786320000004 and would let this rule's own off masquerade as
+    a hand press. (iii) The final unconditional cancel of BOTH timers is
+    strictly after every transition this run can produce, so even a hypothetical
+    false arm is erased rather than left to suppress the off-rule and the away
+    backstop for the next 45 min.
+
+    NOT DONE HERE, deliberately: no power gang is touched (REQ-HOUSE-010,
+    power_on_behaviour stays on, and cutting a gang orphans the room's
+    Thread-routed P2); no select.*_power_on_behaviour is written. In particular
+    light.ct_down_power_1 and light.ct_down_power_2 are never read and never
+    written by this rule - when they are off the downlights are simply absent
+    from lit_downs and the LED branch carries the warning.
+
+    WHAT THIS DOES NOT FIX: nothing here recovers a CT downlight whose feed gang
+    is off; that is a wall-plate matter by design. Also note script.good_night
+    deliberately touches neither toilet, so it is not and never was a fallback
+    here.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to: 'off'
+    for: '00:29:30'
+  - trigger: time_pattern
+    minutes: /5
+  conditions:
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.ct_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (now() - s.last_changed).total_seconds() >= 1770 }}
+  - condition: or
+    conditions:
+    - {condition: state, entity_id: light.ct_led,    state: 'on'}
+    - {condition: state, entity_id: light.ct_down_1, state: 'on'}
+    - {condition: state, entity_id: light.ct_down_2, state: 'on'}
+  actions:
+  - variables:
+      lit_downs: >-
+        {{ expand('light.ct_down_1', 'light.ct_down_2')
+           | selectattr('state', 'eq', 'on')
+           | map(attribute='entity_id') | list }}
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ lit_downs | count > 0 }}'
+      sequence:
+      - repeat:
+          count: 3
+          sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: '{{ lit_downs }}'}
+            data:
+              brightness_pct: 1
+          - delay: {milliseconds: 600}
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: '{{ lit_downs }}'}
+            data:
+              brightness_pct: >-
+                {% set h = now().hour %}
+                {% if h >= 6 and h < 12 %}70
+                {% elif h >= 12 and h < 18 %}80
+                {% elif h >= 18 and h < 21 %}55
+                {% elif h >= 21 and h < 23 %}30
+                {% else %}12
+                {% endif %}
+              color_temp_kelvin: >-
+                {% set h = now().hour %}
+                {% if h >= 6 and h < 12 %}4000
+                {% elif h >= 12 and h < 18 %}4500
+                {% elif h >= 18 and h < 21 %}3000
+                {% elif h >= 21 and h < 23 %}2702
+                {% else %}2702
+                {% endif %}
+          - delay: {milliseconds: 800}
+    - conditions:
+      - condition: state
+        entity_id: light.ct_led
+        state: 'on'
+      sequence:
+      - repeat:
+          count: 3
+          sequence:
+          - action: light.turn_off
+            continue_on_error: true
+            target: {entity_id: light.ct_led}
+          - delay: {milliseconds: 600}
+          - action: light.turn_on
+            continue_on_error: true
+            target: {entity_id: light.ct_led}
+          - delay: {milliseconds: 800}
+    default:
+    - stop: Room went dark before the warning - nothing to do
+  - wait_template: "{{ is_state('binary_sensor.ct_p2_occupancy', 'on') }}"
+    timeout: '00:00:30'
+    continue_on_timeout: true
+  - if:
+    - condition: template
+      value_template: '{{ wait.completed }}'
+    then:
+    - stop: Movement during flash or grace - catch-all cancelled, lights left on
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.ct_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (now() - s.last_changed).total_seconds() >= 1770 }}
+  - if:
+    - condition: or
+      conditions:
+      - {condition: state, entity_id: light.ct_led,    state: 'on'}
+      - {condition: state, entity_id: light.ct_down_1, state: 'on'}
+      - {condition: state, entity_id: light.ct_down_2, state: 'on'}
+    then:
+    - action: timer.cancel
+      target: {entity_id: timer.ct_shower_hold}
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id:
+        - light.ct_led
+        - light.ct_down_1
+        - light.ct_down_2
+  - delay: '00:00:02'
+  - action: timer.cancel
+    target:
+      entity_id:
+      - timer.ct_shower_hold
+      - timer.ct_manual_override
+  mode: single
+  max_exceeded: silent
