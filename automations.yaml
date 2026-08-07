@@ -2005,13 +2005,15 @@
 
     THE ABORT GESTURE IS OFF-THEN-ON, NOT A SINGLE PRESS, and this needs saying
     plainly because it is counter-intuitive. During a long visit the LED is
-    ALREADY ON. A single press therefore turns it OFF, which is the latch's
-    release - "I am done and leaving" - not an objection, and it darkens the room
-    faster rather than saving it. What this rule watches for is the LED going ON,
-    so the occupant must press twice: off, then on again, within the 8 s that
-    keeps the latch's solo-press test from acting on the first press. That is the
-    same two-press gesture Keith already accepted for arming a daylight long
-    visit, so it is not a new thing to learn. The wall plate is at arm's reach.
+    ALREADY ON. A press-off ALONE is therefore the latch's release - "I am done
+    and leaving" - not an objection, and the latch turns the downlights off 8 s
+    later: it darkens the room FASTER than doing nothing, it does not save it.
+    What this rule watches for is the LED coming back ON. So the gesture is two
+    presses, off THEN on, and the second must land inside those 8 s so the
+    latch's own release aborts at its re-arm guard instead of completing. That
+    is the same two-press gesture Keith already accepted for arming a daylight
+    long visit, so it is not a new thing to learn. The wall plate is at arm's
+    reach.
 
     ON A CAP RUN THE PIR VOTE IS DELIBERATELY DISABLED. The 45 min ceiling exists
     precisely to defeat a stuck-on PIR, so a PIR reading 'on' cannot be allowed
@@ -2024,6 +2026,19 @@
     AN ABORTED WARNING LEAVES THE OVERRIDE ARMED - it is NOT cancelled and
     restarted. Restarting would reset the 45 min ceiling on every aborted
     warning, which would turn the hard cap into a soft one and defeat decision 1.
+
+    A QUEUED RUN RE-ASSERTS THE QUIET CLOCK BEFORE IT WARNS (F8). mode: queued
+    is what stops a cap expiry being swallowed by a sweep run in flight, but it
+    equally stops a redundant QUIET trigger being swallowed - and a queued run
+    does NOT re-evaluate conditions:. Without the guard at the top of actions:,
+    a /5 tick that queued behind a run which then ABORTED (movement, or the
+    occupant's off-then-on gesture) would dequeue seconds later, capture its own
+    grace_from after the objection so the objection could not count, and warn and
+    darken a man who had just successfully objected. The guard re-runs the exact
+    quiet template from conditions: and stops the run if the clock has moved. It
+    is a no-op for any run that was not queued, and cap runs are exempt because
+    the cap must always fire. See the comment on the step for the measured
+    numbers.
 
     ORDER IS LOAD-BEARING, three times over. (i) timer.mt_shower_hold is
     cancelled BEFORE the turn_off, exactly as the latch does it, so
@@ -2104,6 +2119,37 @@
         {{ expand('light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3')
            | selectattr('state', 'eq', 'on')
            | map(attribute='entity_id') | list }}
+  # RE-ASSERT THE QUIET CLOCK (REQ-HOUSE-023, F8). A queued run does NOT
+  # re-evaluate conditions:, and mode: queued stops a redundant QUIET trigger
+  # being dropped just as it stops the cap being dropped. Scenario: the quiet
+  # trigger starts run 1; ~3 s later a /5 tick evaluates its conditions, still
+  # passes (PIR quiet >= 29:30, lights still on because run 1 is only mid-flash)
+  # and queues run 2. The occupant objects the only way a dead PIR allows - LED
+  # off then on - so run 1 aborts at its wait, leaves the lights on, and the
+  # latch arms a fresh 45 min override. Run 2 then dequeues, captures its
+  # grace_from AFTER his press so the objection cannot count, has no cap
+  # exemption, and cannot be aborted by a dead PIR: it flashes, waits 30 s, and
+  # darkens the man who just objected ~35 s earlier. A /5 tick lands inside a
+  # ~34 s run about 11% of the time. With a healthy PIR this degrades to a
+  # harmless second flash (the P2's 60 s hold keeps it 'on' so run 2 aborts at
+  # its wait), but the dead-PIR population is precisely the one this rule exists
+  # for - 64 min/4 episodes MT and 905 min/9 episodes CT over 7 days.
+  # The template is a VERBATIM copy of the quiet arm in conditions: above, so
+  # this is a no-op for every run that was not queued. It closes the movement
+  # case and the LED-gesture case in one: the latch's arm run moves
+  # timer.last_changed, which jumps the `armed` term forward and fails the
+  # 1770 s test. A cap run is exempt - the cap must always fire, which is the
+  # whole reason the queue exists.
+  - if:
+    - condition: template
+      value_template: >-
+        {% set s = states.binary_sensor.mt_p2_occupancy %}
+        {% set t = states.timer.mt_shower_hold %}
+        {% set armed = as_timestamp(t.last_changed, 0) if (t is not none and t.state == 'active') else 0 %}
+        {{ not cap_run and not (s is not none and s.state != 'on'
+           and (as_timestamp(now()) - ([as_timestamp(s.last_changed, 0), armed] | max)) >= 1770) }}
+    then:
+    - stop: Quiet clock was reset while this run waited in the queue
   # grace_from is captured BEFORE the flash, not after it, so the occupant's
   # whole warning window counts as a chance to object and not just the 30 s
   # afterwards. On a cap run, and on a quiet run with a dead PIR, an LED press
@@ -2254,8 +2300,10 @@
   # with no flash, no grace and no kill - the silent fallback to the 4-min rule
   # that Keith's decision 4 explicitly forbids. Queued at max 2 (the latch's own
   # idiom) so the cap always gets its own run. A queued run does NOT re-evaluate
-  # conditions, but it is safe: if the first run already darkened the room the
-  # second finds nothing lit and stops at the choose's default.
+  # conditions. If the first run already darkened the room the second finds
+  # nothing lit and stops at the choose's default; if the first run ABORTED and
+  # left the room lit, the F8 quiet-clock guard at the top of actions: is what
+  # stops the second run re-warning against a clock that has since been reset.
   mode: queued
   max: 2
   max_exceeded: silent
@@ -2373,13 +2421,15 @@
 
     THE ABORT GESTURE IS OFF-THEN-ON, NOT A SINGLE PRESS, and this needs saying
     plainly because it is counter-intuitive. During a long visit the LED is
-    ALREADY ON. A single press therefore turns it OFF, which is the latch's
-    release - "I am done and leaving" - not an objection, and it darkens the room
-    faster rather than saving it. What this rule watches for is the LED going ON,
-    so the occupant must press twice: off, then on again, within the 8 s that
-    keeps the latch's solo-press test from acting on the first press. That is the
-    same two-press gesture Keith already accepted for arming a daylight long
-    visit, so it is not a new thing to learn. The wall plate is at arm's reach.
+    ALREADY ON. A press-off ALONE is therefore the latch's release - "I am done
+    and leaving" - not an objection, and the latch turns the downlights off 8 s
+    later: it darkens the room FASTER than doing nothing, it does not save it.
+    What this rule watches for is the LED coming back ON. So the gesture is two
+    presses, off THEN on, and the second must land inside those 8 s so the
+    latch's own release aborts at its re-arm guard instead of completing. That
+    is the same two-press gesture Keith already accepted for arming a daylight
+    long visit, so it is not a new thing to learn. The wall plate is at arm's
+    reach.
 
     ON A CAP RUN THE PIR VOTE IS DELIBERATELY DISABLED. The 45 min ceiling exists
     precisely to defeat a stuck-on PIR, so a PIR reading 'on' cannot be allowed
@@ -2392,6 +2442,19 @@
     AN ABORTED WARNING LEAVES THE OVERRIDE ARMED - it is NOT cancelled and
     restarted. Restarting would reset the 45 min ceiling on every aborted
     warning, which would turn the hard cap into a soft one and defeat decision 1.
+
+    A QUEUED RUN RE-ASSERTS THE QUIET CLOCK BEFORE IT WARNS (F8). mode: queued
+    is what stops a cap expiry being swallowed by a sweep run in flight, but it
+    equally stops a redundant QUIET trigger being swallowed - and a queued run
+    does NOT re-evaluate conditions:. Without the guard at the top of actions:,
+    a /5 tick that queued behind a run which then ABORTED (movement, or the
+    occupant's off-then-on gesture) would dequeue seconds later, capture its own
+    grace_from after the objection so the objection could not count, and warn and
+    darken a man who had just successfully objected. The guard re-runs the exact
+    quiet template from conditions: and stops the run if the clock has moved. It
+    is a no-op for any run that was not queued, and cap runs are exempt because
+    the cap must always fire. See the comment on the step for the measured
+    numbers.
 
     ORDER IS LOAD-BEARING, three times over. (i) timer.ct_shower_hold is
     cancelled BEFORE the turn_off, exactly as the latch does it, so the CT
@@ -2470,6 +2533,37 @@
         {{ expand('light.ct_down_1', 'light.ct_down_2')
            | selectattr('state', 'eq', 'on')
            | map(attribute='entity_id') | list }}
+  # RE-ASSERT THE QUIET CLOCK (REQ-HOUSE-023, F8). A queued run does NOT
+  # re-evaluate conditions:, and mode: queued stops a redundant QUIET trigger
+  # being dropped just as it stops the cap being dropped. Scenario: the quiet
+  # trigger starts run 1; ~3 s later a /5 tick evaluates its conditions, still
+  # passes (PIR quiet >= 29:30, lights still on because run 1 is only mid-flash)
+  # and queues run 2. The occupant objects the only way a dead PIR allows - LED
+  # off then on - so run 1 aborts at its wait, leaves the lights on, and the
+  # latch arms a fresh 45 min override. Run 2 then dequeues, captures its
+  # grace_from AFTER his press so the objection cannot count, has no cap
+  # exemption, and cannot be aborted by a dead PIR: it flashes, waits 30 s, and
+  # darkens the man who just objected ~35 s earlier. A /5 tick lands inside a
+  # ~34 s run about 11% of the time. With a healthy PIR this degrades to a
+  # harmless second flash (the P2's 60 s hold keeps it 'on' so run 2 aborts at
+  # its wait), but the dead-PIR population is precisely the one this rule exists
+  # for - 905 min/9 episodes CT and 64 min/4 episodes MT over 7 days.
+  # The template is a VERBATIM copy of the quiet arm in conditions: above, so
+  # this is a no-op for every run that was not queued. It closes the movement
+  # case and the LED-gesture case in one: the latch's arm run moves
+  # timer.last_changed, which jumps the `armed` term forward and fails the
+  # 1770 s test. A cap run is exempt - the cap must always fire, which is the
+  # whole reason the queue exists.
+  - if:
+    - condition: template
+      value_template: >-
+        {% set s = states.binary_sensor.ct_p2_occupancy %}
+        {% set t = states.timer.ct_shower_hold %}
+        {% set armed = as_timestamp(t.last_changed, 0) if (t is not none and t.state == 'active') else 0 %}
+        {{ not cap_run and not (s is not none and s.state != 'on'
+           and (as_timestamp(now()) - ([as_timestamp(s.last_changed, 0), armed] | max)) >= 1770) }}
+    then:
+    - stop: Quiet clock was reset while this run waited in the queue
   # grace_from is captured BEFORE the flash, not after it, so the occupant's
   # whole warning window counts as a chance to object and not just the 30 s
   # afterwards. On a cap run, and on a quiet run with a dead PIR, an LED press
@@ -2620,8 +2714,10 @@
   # with no flash, no grace and no kill - the silent fallback to the 4-min rule
   # that Keith's decision 4 explicitly forbids. Queued at max 2 (the latch's own
   # idiom) so the cap always gets its own run. A queued run does NOT re-evaluate
-  # conditions, but it is safe: if the first run already darkened the room the
-  # second finds nothing lit and stops at the choose's default.
+  # conditions. If the first run already darkened the room the second finds
+  # nothing lit and stops at the choose's default; if the first run ABORTED and
+  # left the room lit, the F8 quiet-clock guard at the top of actions: is what
+  # stops the second run re-warning against a clock that has since been reset.
   mode: queued
   max: 2
   max_exceeded: silent
