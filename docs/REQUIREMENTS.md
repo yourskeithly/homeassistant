@@ -3295,26 +3295,62 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   - The release rule's own `turn_off` **did** trigger the latch and was **correctly rejected
     on `parent_id`** — proving the rule's own off cannot masquerade as a hand press.
   - Both rooms were restored to their exact starting state afterwards.
+  - **R0 — THE QUEUE RACE. PASSED**, master toilet, 2026-08-07 04:01Z. This is the proof
+    that Keith's decision 4 actually holds: **a cap expiry is delivered even when a run is
+    already in flight, rather than being swallowed.** Set-up: the motion sensor genuinely
+    quiet 1890 s and the timer idle; all three downlights lit at 80% / 4500 K with
+    `light.mt_led` deliberately left OFF, so `lit_downs` was non-empty and the brightness-dip
+    branch ran; `automation.trigger` on `1786406400001` with `skip_condition: true`; then
+    `timer.start` on `timer.mt_shower_hold` for 20 s at t+6 s, so the cap would expire while
+    run 1 sat in its 30 s grace. Three traces from `trace/get`:
+
+    | time | trigger | `cap_run` | stopped at |
+    |---|---|---|---|
+    | 04:00:00.124 | time pattern | `None` | `condition/1/conditions/3` — the `/5` sweep, room dark, correct |
+    | 04:01:32.995 | `None` | `False` | `action/11/then/0` — run 1, the quiet run |
+    | 04:01:58.002 | event `timer.finished` | `True` | `action/3/default/0` — **run 2, the CAP run, queued** |
+
+    All three pass criteria met: a second run exists; its trigger is the `timer.finished`
+    event; and `cap_run` is `True` on the dequeued run. `mode: queued, max: 2` therefore
+    genuinely delivers the cap. Run 2 stopping at the `choose`'s `default` is **correct and
+    was predicted by ha-reviewer** — run 1 had already darkened the room, so `lit_downs` was
+    empty and `led_flash` false: no double flash, no re-cancel, no misfire. MT restored to
+    all-off, timer idle.
+  - **TEST-HARNESS CAVEAT, recorded so nobody reads it as a defect.** R0's FIRST attempt
+    appeared to fail with "cap swallowed". It was an artifact of the harness:
+    **`automation.trigger` over REST BLOCKS until the automation run completes**, and this
+    rule takes ~34 s (4.2 s flash + 30 s grace), so a 20 s HTTP timeout killed the client
+    mid-run and the error path restored the room before any trace could be read. The service
+    call had in fact been delivered and the run did execute (trace at 04:00:14.929).
+    **Every runbook in the ha-tester report uses `automation.trigger` and will hit this.**
+    Fire it off-thread or allow a >60 s timeout, and **never read a client-side timeout as a
+    rule failure.**
 
   **A CORRECTION THE REGISTER MUST CARRY.** The orchestrator initially reported that test
   T12 — stuck-sensor suppression on a cap run — had PASSED, claiming the motion sensor read
   `on` throughout. **The recorder disproved it:** the sensor went `off` **14.7 s before** the
   cap fired, and the trace shows the sensor was never consulted at all, because `cap_run`
-  short-circuits it. **T12 therefore remains UNPROVEN.** So does the reviewer's queue-race
-  exercise — the run that was performed had no queue, because the prior run had already
-  finished. **Those two are exactly the two jobs `cap_run` exists to do.** A queue-race
-  proof (R0) was in flight when this entry was written; **its outcome is not yet recorded
-  here** (see open question 2).
+  short-circuits it. **T12 therefore remains UNPROVEN**, and R0 does NOT cover it: R0 proves
+  the cap is *delivered* through a queue, not that the PIR vote is *disabled* on a cap run.
+  Those are the two separate jobs `cap_run` exists to do, and only the first is proven.
 - **Status:** **Active — built and live 2026-08-07** (commits `a2c6152`, `bc17e2e`,
   `8a2ffe7`). `check_config` passed, automations and timers reloaded, and a live sweep on
   2026-08-07 confirms **26 automations, all enabled**, 12 of them the toilets', and both
   surviving timers live and `idle` with their new friendly names.
 - **Open questions — all genuinely open, none rhetorical:**
-  1. **T12 (stuck-sensor suppression on a cap run) is UNPROVEN**, and so is the queue race.
-     Close-out: a run in which the motion sensor genuinely reads `on` across a cap expiry,
-     and a run that genuinely queues behind another, are both exercised and recorded here.
-  2. **R0, the queue-race proof, was in flight at the time of writing.** Close-out: record
-     its outcome in this entry, pass or fail.
+  1. **T12 (stuck-sensor suppression on a cap run) is UNPROVEN — STILL OPEN.** The 45-minute
+     cap exists to defeat a motion sensor stuck reading `on`, and `cap_run` is what stops
+     that stuck sensor renewing its own suppression forever. **Nothing has yet exercised
+     that.** It needs a person in the toilet holding the PIR `on` while the cap lands.
+     Close-out: that run is performed and recorded here. **R0 does not close this** — see
+     item 2.
+  2. ~~**R0, the queue-race proof, was in flight at the time of writing.**~~ **CLOSED
+     2026-08-07 — R0 PASSED**, evidence and traces recorded under Verification above. It
+     proves `mode: queued, max: 2` delivers a cap expiry that lands while another run is in
+     flight, which is what decision 4 rests on. **It proves only that half:** the other job
+     of `cap_run`, disabling the PIR vote on a cap run, is item 1 and remains open. Note also
+     that R0's run 1 was a `skip_condition: true` trigger, not a genuine quiet entry, so R0
+     does not close item 6 either.
   3. **The master toilet has essentially NO organic evidence under the shipped code** —
      zero motion events between the reload and the simulated visit. Every MT conclusion
      rests on one simulated arm plus static and template analysis. Close-out: a week of real
@@ -3329,9 +3365,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      the four-minute rule with no warning — the exact silent fallback decision 4 forbids.**
      Close-out: establish the behaviour; if the event is not replayed, a startup
      reconciliation rule is needed.
-  6. **The 30-minute QUIET path has never executed end to end.** All warning evidence comes
-     from cap-triggered runs, which differ from quiet runs in three live ways. Close-out:
-     one quiet-path run observed end to end.
+  6. **The 30-minute QUIET path has never executed end to end — STILL OPEN.** All warning
+     evidence still comes from cap-triggered runs, which differ from quiet runs in three live
+     ways. **R0 does not close this:** its run 1 was fired by `automation.trigger` with
+     `skip_condition: true`, i.e. the rule's own quiet entry conditions were bypassed rather
+     than satisfied. Close-out: one genuine quiet-path run observed end to end.
   7. **Both relight rules have NEVER fired** (`last_triggered: None` on both, 2026-08-07).
      They are the answer to the hub-side Aqara rule that does ~69% of the master toilet's
      off-switching, so their never having fired is unexplained rather than reassuring.
