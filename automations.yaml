@@ -1472,17 +1472,26 @@
     drop the override in the same second it was armed. (2) The release branch
     gained a re-arm guard after the 8 s settle: if the LED is back ON by then,
     this was a double press (arm, stray off, arm) and not a departure, so the
-    release aborts and the queued arm run behind it lights the room. (3) The
-    solo-press test now considers only downlights that are off or unavailable -
-    since the arm branch turns downlights ON, an unfiltered max(last_changed)
-    would let every arm poison the next 8 s of releases.
+    release aborts and the queued arm run behind it lights the room.
+
+    A THIRD CHANGE WAS TRIED AND REVERTED THE SAME DAY, recorded here so nobody
+    re-derives it. The solo-press test was briefly filtered to downlights that
+    are off or unavailable, on the reasoning that the arm branch's own turn_on
+    would otherwise poison the next 8 s of releases. It FAILS OPEN - with every
+    downlight on, the filter empties and the guard passes unconditionally - and
+    the relight rule puts downlights back 5 s into this 8 s settle, so the exact
+    scenario it breaks is a group off during a shower blacking out an occupant
+    the PIR cannot see. The full argument is in the comment on the condition
+    itself. The unfiltered max stays, and so does its cost.
 
     THE COST KEITH ACCEPTED, stated plainly. HA still turns the LED on during a
     SHORT visit (the on-rule's day branch), so arming a long visit in daylight is
-    a two-press gesture: off, then on. The two deltas above are what keep that
-    cheap - the press-off costs a ~1 s LED blink and no downlight blink, because
-    the release branch's solo test ignores the downlights the arm lit and the
-    re-arm guard aborts the release outright.
+    a two-press gesture: off, then on. What keeps that cheap is the re-arm guard,
+    NOT the solo test - the guard aborts the release outright when the LED is
+    back on at the 8 s mark, so the press-off costs a ~1 s LED blink. Because the
+    solo test is unfiltered, an arm followed by a genuine departure press inside
+    8 s is BLOCKED and the room stays lit until the release rule gets it. That is
+    the correct way round for this house.
 
     45 min is a HARD CAP and stays. It guards against a stuck-on PIR, and Keith
     chose it knowing it is shorter than a long bath. When it expires the release
@@ -1571,15 +1580,33 @@
       # means the arm run is waiting behind this one and will light the room.
       - condition: template
         value_template: "{{ states('light.mt_led') != 'on' }}"
-      # SOLO-PRESS TEST, restricted to downlights that are off or unavailable
-      # (REQ-HOUSE-023 delta F2). The arm branch above now turns downlights ON,
-      # so an unfiltered max(last_changed) would make every arm poison the next
-      # 8 s of releases. A grouped OFF still moves a downlight into 'off' within
-      # 8 s of the LED and is still rejected, which is the case this guards.
+      # SOLO-PRESS TEST - UNFILTERED max() over ALL downlights. DO NOT add a
+      # selectattr on state here. Filtering to off/unavailable was tried on
+      # 2026-08-07 (REQ-HOUSE-023 delta F2) and REVERTED the same day because it
+      # FAILS OPEN: with every downlight 'on' the filter yields an empty
+      # sequence, `[] | max | default(0)` is 0, and `0 < led_ts - 8` is always
+      # True, so the guard passes unconditionally. That is reachable and it is
+      # the worst case in this room. The relight rules (1786320000002 /
+      # 1786320000006) put downlights back 5 s after a parent-less group off -
+      # 3 s INSIDE this 8 s settle - so a group off during a shower would leave
+      # all three 'on' at the 8 s mark, the filter would empty, the release would
+      # fire, and an occupant the PIR cannot see would be blacked out with no way
+      # to wave the lights back. The recorder shows ~13 parent-less LED offs with
+      # a downlight moving within +/-8 s across both rooms in the 10-day pull;
+      # the unfiltered max blocked every one of them.
+      # `default(9e99)` is NOT the alternative - that fails CLOSED on the normal
+      # release (downlights lit since the visit started) and would break Keith's
+      # core "LED off turns everything off" instruction.
+      # ACCEPTED COST of the unfiltered form: the arm branch's own turn_on is a
+      # downlight movement, so pressing ON and then OFF again inside 8 s blocks
+      # that release and the room stays lit until the release rule
+      # (1786406400001 / 1786406400002) gets it. That is the right way round -
+      # "a wrong arm costs at most a delayed off, a wrong release costs a dark
+      # occupied toilet". Keith's accepted two-press daytime gesture is NOT
+      # carried by this test; it is carried by the re-arm guard above.
       - condition: template
         value_template: >-
           {{ ([states.light.mt_down_1, states.light.mt_down_2, states.light.mt_down_3]
-              | selectattr('state','in',['off','unavailable'])
               | map(attribute='last_changed') | map('as_timestamp') | list
               | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
       # ORDER IS LOAD-BEARING: cancel the override BEFORE the turn_off, or the MT
@@ -1730,18 +1757,29 @@
     second it was armed. (2) The release branch gained a re-arm guard after the
     8 s settle: if the LED is back ON by then, this was a double press and not a
     departure, so the release aborts and the queued arm run behind it lights the
-    room. (3) The solo-press test now considers only downlights that are off or
-    unavailable - since the arm branch turns downlights ON, an unfiltered
-    max(last_changed) would let every arm poison the next 8 s of releases. On
-    THIS room, whose downlights sit behind wall gangs that are routinely off,
-    that filter also means the ordinary all-unavailable case still releases: an
-    unavailable downlight's last_changed is old, so it passes the test rather
-    than blocking it.
+    room.
+
+    A THIRD CHANGE WAS TRIED AND REVERTED THE SAME DAY, recorded here so nobody
+    re-derives it. The solo-press test was briefly filtered to downlights that
+    are off or unavailable, on the reasoning that the arm branch's own turn_on
+    would otherwise poison the next 8 s of releases. It FAILS OPEN - with every
+    downlight on, the filter empties and the guard passes unconditionally - and
+    the relight rule puts downlights back 5 s into this 8 s settle, so the exact
+    scenario it breaks is a group off during a shower blacking out an occupant
+    the PIR cannot see. The full argument is in the comment on the condition
+    itself. The unfiltered max stays, and so does its cost. Note that this room's
+    ordinary all-unavailable case releases perfectly well without any filter: an
+    unavailable downlight's last_changed is old, so the unfiltered max is old and
+    the test passes.
 
     THE COST KEITH ACCEPTED, stated plainly. HA still turns the LED on during a
     SHORT visit (the on-rule's day branch), so arming a long visit in daylight is
-    a two-press gesture: off, then on. The two deltas above are what keep that
-    cheap - the press-off costs a ~1 s LED blink and no downlight blink.
+    a two-press gesture: off, then on. What keeps that cheap is the re-arm guard,
+    NOT the solo test - the guard aborts the release outright when the LED is
+    back on at the 8 s mark, so the press-off costs a ~1 s LED blink. Because the
+    solo test is unfiltered, an arm followed by a genuine departure press inside
+    8 s is BLOCKED and the room stays lit until the release rule gets it. That is
+    the correct way round for this house.
 
     45 min is a HARD CAP and stays. It guards against a stuck-on PIR, and Keith
     chose it knowing it is shorter than a long bath. When it expires the release
@@ -1818,15 +1856,33 @@
       # means the arm run is waiting behind this one and will light the room.
       - condition: template
         value_template: "{{ states('light.ct_led') != 'on' }}"
-      # SOLO-PRESS TEST, restricted to downlights that are off or unavailable
-      # (REQ-HOUSE-023 delta F2). The arm branch above now turns downlights ON,
-      # so an unfiltered max(last_changed) would make every arm poison the next
-      # 8 s of releases. A grouped OFF still moves a downlight into 'off' within
-      # 8 s of the LED and is still rejected, which is the case this guards.
+      # SOLO-PRESS TEST - UNFILTERED max() over ALL downlights. DO NOT add a
+      # selectattr on state here. Filtering to off/unavailable was tried on
+      # 2026-08-07 (REQ-HOUSE-023 delta F2) and REVERTED the same day because it
+      # FAILS OPEN: with every downlight 'on' the filter yields an empty
+      # sequence, `[] | max | default(0)` is 0, and `0 < led_ts - 8` is always
+      # True, so the guard passes unconditionally. That is reachable and it is
+      # the worst case in this room. The relight rules (1786320000002 /
+      # 1786320000006) put downlights back 5 s after a parent-less group off -
+      # 3 s INSIDE this 8 s settle - so a group off during a shower would leave
+      # both 'on' at the 8 s mark, the filter would empty, the release would
+      # fire, and an occupant the PIR cannot see would be blacked out with no way
+      # to wave the lights back. The recorder shows ~13 parent-less LED offs with
+      # a downlight moving within +/-8 s across both rooms in the 10-day pull;
+      # the unfiltered max blocked every one of them.
+      # `default(9e99)` is NOT the alternative - that fails CLOSED on the normal
+      # release (downlights lit since the visit started) and would break Keith's
+      # core "LED off turns everything off" instruction.
+      # ACCEPTED COST of the unfiltered form: the arm branch's own turn_on is a
+      # downlight movement, so pressing ON and then OFF again inside 8 s blocks
+      # that release and the room stays lit until the release rule
+      # (1786406400001 / 1786406400002) gets it. That is the right way round -
+      # "a wrong arm costs at most a delayed off, a wrong release costs a dark
+      # occupied toilet". Keith's accepted two-press daytime gesture is NOT
+      # carried by this test; it is carried by the re-arm guard above.
       - condition: template
         value_template: >-
           {{ ([states.light.ct_down_1, states.light.ct_down_2]
-              | selectattr('state','in',['off','unavailable'])
               | map(attribute='last_changed') | map('as_timestamp') | list
               | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
       # ORDER IS LOAD-BEARING: cancel the override BEFORE the turn_off, or the CT
@@ -1883,7 +1939,14 @@
     time). Without the `armed` term, an override armed after the PIR had already
     gone quiet would inherit a clock that was already most of the way to 30 min
     and the occupant would get flashed within seconds of pressing the LED. With
-    it, arming always buys a full fresh 30 minutes.
+    it, arming always buys a fresh 30 MINUTES TO 35 MINUTES - not exactly 30.
+    The extra is structural, not slop: the `for: '00:29:30'` trigger edge is
+    consumed at the moment the PIR reaches 29:30, and at that instant the
+    `armed` floor makes the condition False, so that edge is spent. Nothing
+    re-arms it while the PIR stays quiet, and only the /5 sweep re-evaluates
+    afterwards - so the kill lands on the first sweep tick at or after the
+    armed clock's own 29:30, up to 5 minutes late. That is the right direction
+    to err and is left alone deliberately.
 
     "No movement" is time-since-last-change arithmetic, NOT
     `state: 'off' for: 00:30:00`. The latter returns False on an unavailable
@@ -1935,13 +1998,25 @@
     that went 'on' during the ~4.2 s flash is STILL 'on' when the wait starts, so
     a state trigger on off->on would miss it and darken an occupied room. The
     wait_template reads current state instead. It aborts on either a PIR that is
-    on, or an LED that has come on since the grace began (grace_from) - the
-    latter being the occupant's "no, I am here" press.
+    on, or an LED that has come on since the window opened - the latter being the
+    occupant's "no, I am here" gesture. grace_from is captured BEFORE the flash,
+    so the whole warning counts and not just the 30 s after it; led_from is the
+    one exception and is explained at the step itself.
+
+    THE ABORT GESTURE IS OFF-THEN-ON, NOT A SINGLE PRESS, and this needs saying
+    plainly because it is counter-intuitive. During a long visit the LED is
+    ALREADY ON. A single press therefore turns it OFF, which is the latch's
+    release - "I am done and leaving" - not an objection, and it darkens the room
+    faster rather than saving it. What this rule watches for is the LED going ON,
+    so the occupant must press twice: off, then on again, within the 8 s that
+    keeps the latch's solo-press test from acting on the first press. That is the
+    same two-press gesture Keith already accepted for arming a daylight long
+    visit, so it is not a new thing to learn. The wall plate is at arm's reach.
 
     ON A CAP RUN THE PIR VOTE IS DELIBERATELY DISABLED. The 45 min ceiling exists
     precisely to defeat a stuck-on PIR, so a PIR reading 'on' cannot be allowed
     to extend it - otherwise the stuck sensor renews its own suppression forever.
-    The LED-press abort still works on a cap run, and it is the stuck-PIR
+    The LED gesture above still works on a cap run, and it is the stuck-PIR
     occupant's only recourse. That asymmetry is the whole reason cap_run exists.
     Note `trigger.id | default('')`: automation.trigger sets trigger to
     {'platform': None} and a bare trigger.id raises UndefinedError there.
@@ -1960,10 +2035,13 @@
     room's latch run of 00:06:02 rewrote its slot at 00:06:11 with a new
     context id), which defeats the context-id ownership guards in
     1786320000001/1786320000002 and would let this rule's own off masquerade as
-    a hand press. (iii) The final unconditional cancel of the override is
-    strictly after every transition this run can produce, so even a hypothetical
-    false arm is erased rather than left to suppress the off-rule and the away
-    backstop for the next 45 min.
+    a hand press. (iii) The final cancel of the override is strictly after every
+    transition this run can produce, so a stale override is erased rather than
+    left to suppress the off-rule and the away backstop for the next 45 min. It
+    is GATED, not unconditional - it fires only if the override has not moved
+    since just before the turn_off. An unconditional cancel there loses the race
+    where the occupant presses the LED back on inside the 2 s delay and the
+    latch arms a genuine fresh override; that press must win.
 
     NOT DONE HERE, deliberately: no power gang is touched (REQ-HOUSE-010,
     power_on_behaviour stays on, and cutting a gang orphans the room's
@@ -2002,7 +2080,8 @@
       id: cap
     # The quiet clock counts from the LATER of (PIR last_changed, override arm
     # time), so an override armed after the PIR had already gone quiet gets a
-    # full fresh 30 min instead of inheriting a nearly-expired clock.
+    # fresh 30-35 min instead of inheriting a nearly-expired clock. See the
+    # description for why the upper bound is 35 and not 30.
     - condition: template
       value_template: >-
         {% set s = states.binary_sensor.mt_p2_occupancy %}
@@ -2025,6 +2104,18 @@
         {{ expand('light.mt_down_1', 'light.mt_down_2', 'light.mt_down_3')
            | selectattr('state', 'eq', 'on')
            | map(attribute='entity_id') | list }}
+  # grace_from is captured BEFORE the flash, not after it, so the occupant's
+  # whole warning window counts as a chance to object and not just the 30 s
+  # afterwards. On a cap run, and on a quiet run with a dead PIR, an LED press
+  # is the occupant's ONLY recourse - dropping the ~4.2 s of it that the flash
+  # occupies was throwing away a fifth of that window.
+  # led_flash records, in advance, whether the LED on/off fallback branch below
+  # is the one that will run (it runs iff no downlight is lit and the LED is).
+  # That branch toggles the LED SIX times itself, so its own last act would look
+  # exactly like a press and abort the run - see led_from after the choose.
+  - variables:
+      grace_from: "{{ as_timestamp(now()) }}"
+      led_flash: "{{ lit_downs | count == 0 and is_state('light.mt_led', 'on') }}"
   - choose:
     - conditions:
       - condition: template
@@ -2078,17 +2169,29 @@
           - delay: {milliseconds: 800}
     default:
     - stop: Room went dark before the warning - nothing to do
+  # led_from is the floor for the LED-press test. Normally it IS grace_from, so
+  # a press anywhere in the flash or the grace counts. But when the LED on/off
+  # fallback branch ran, this rule toggled the LED itself and left it ON about
+  # 0.8 s ago; measuring presses from grace_from there would make the run abort
+  # on its own warning and the room would never be darkened - which on the CT,
+  # where that branch is the normal one, would disable the rule outright. So on
+  # a led_flash run the floor moves to the LED's current last_changed, i.e. to
+  # our own final turn_on, and only a press after the warning counts. A press
+  # DURING an LED flash is not distinguishable from our own toggling by
+  # timestamp alone, and is not worth a context-comparison to chase.
   - variables:
-      grace_from: "{{ as_timestamp(now()) }}"
+      led_from: >-
+        {{ [grace_from, as_timestamp(states.light.mt_led.last_changed, 0)] | max
+           if led_flash else grace_from }}
   # LEVEL-triggered, not edge-triggered: a PIR that went 'on' during the ~4.2 s
   # flash is still 'on' here, and a state trigger on off->on would miss it.
   # On a cap run the PIR vote is DELIBERATELY disabled - the 45 min ceiling
-  # exists to defeat a stuck-on PIR, so a PIR cannot extend it. The LED-press
+  # exists to defeat a stuck-on PIR, so a PIR cannot extend it. The LED gesture
   # abort works on both, and is the stuck-PIR occupant's only recourse.
   - wait_template: >-
       {{ (not cap_run and is_state('binary_sensor.mt_p2_occupancy', 'on'))
          or (states('light.mt_led') == 'on'
-             and as_timestamp(states.light.mt_led.last_changed, 0) > grace_from) }}
+             and as_timestamp(states.light.mt_led.last_changed, 0) > led_from) }}
     timeout: '00:00:30'
     continue_on_timeout: true
   - if:
@@ -2106,6 +2209,8 @@
       {% set s = states.binary_sensor.mt_p2_occupancy %}
       {{ cap_run or (s is not none and s.state != 'on'
          and as_timestamp(s.last_changed, 0) <= grace_from) }}
+  - variables:
+      off_from: "{{ as_timestamp(now()) }}"
   - if:
     - condition: or
       conditions:
@@ -2125,10 +2230,34 @@
         - light.mt_down_2
         - light.mt_down_3
   - delay: '00:00:02'
-  - action: timer.cancel
-    target:
-      entity_id: timer.mt_shower_hold
-  mode: single
+  # TERMINAL CANCEL, now GATED on the override not having moved since off_from.
+  # It exists to erase a stale override in the case the branch above did not run
+  # (nothing was lit, so nothing was cancelled), and that case still works - an
+  # untouched timer's last_changed is old. What the gate stops is the 2 s race
+  # opened by the delay above: the occupant sees the room go dark, presses the
+  # LED back on inside those 2 s, the latch arms a fresh 45 min override and
+  # relights the downlights, and an unconditional cancel here would erase the
+  # override the human just asked for - leaving the room lit with nothing
+  # holding it, to be darkened again by the 4-min rule. This rule's own cancel
+  # in the branch above also moves last_changed, so after a normal kill the gate
+  # is False and this step correctly does nothing.
+  - if:
+    - condition: template
+      value_template: >-
+        {{ as_timestamp(states.timer.mt_shower_hold.last_changed, 0) <= off_from }}
+    then:
+    - action: timer.cancel
+      target: {entity_id: timer.mt_shower_hold}
+  # mode: queued, NOT single. With single + max_exceeded: silent a /5 sweep run
+  # in flight when timer.finished fires would SWALLOW the cap trigger, and if
+  # that sweep run then aborted on movement the 45 min cap would have expired
+  # with no flash, no grace and no kill - the silent fallback to the 4-min rule
+  # that Keith's decision 4 explicitly forbids. Queued at max 2 (the latch's own
+  # idiom) so the cap always gets its own run. A queued run does NOT re-evaluate
+  # conditions, but it is safe: if the first run already darkened the room the
+  # second finds nothing lit and stops at the choose's default.
+  mode: queued
+  max: 2
   max_exceeded: silent
 - id: '1786406400002'
   alias: CT - Long visit release and catch-all (no motion 30 min / override cap)
@@ -2177,7 +2306,14 @@
     time). Without the `armed` term, an override armed after the PIR had already
     gone quiet would inherit a clock that was already most of the way to 30 min
     and the occupant would get flashed within seconds of pressing the LED. With
-    it, arming always buys a full fresh 30 minutes.
+    it, arming always buys a fresh 30 MINUTES TO 35 MINUTES - not exactly 30.
+    The extra is structural, not slop: the `for: '00:29:30'` trigger edge is
+    consumed at the moment the PIR reaches 29:30, and at that instant the
+    `armed` floor makes the condition False, so that edge is spent. Nothing
+    re-arms it while the PIR stays quiet, and only the /5 sweep re-evaluates
+    afterwards - so the kill lands on the first sweep tick at or after the
+    armed clock's own 29:30, up to 5 minutes late. That is the right direction
+    to err and is left alone deliberately.
 
     "No movement" is time-since-last-change arithmetic, NOT
     `state: 'off' for: 00:30:00`. The latter returns False on an unavailable
@@ -2230,13 +2366,25 @@
     that went 'on' during the ~4.2 s flash is STILL 'on' when the wait starts, so
     a state trigger on off->on would miss it and darken an occupied room. The
     wait_template reads current state instead. It aborts on either a PIR that is
-    on, or an LED that has come on since the grace began (grace_from) - the
-    latter being the occupant's "no, I am here" press.
+    on, or an LED that has come on since the window opened - the latter being the
+    occupant's "no, I am here" gesture. grace_from is captured BEFORE the flash,
+    so the whole warning counts and not just the 30 s after it; led_from is the
+    one exception and is explained at the step itself.
+
+    THE ABORT GESTURE IS OFF-THEN-ON, NOT A SINGLE PRESS, and this needs saying
+    plainly because it is counter-intuitive. During a long visit the LED is
+    ALREADY ON. A single press therefore turns it OFF, which is the latch's
+    release - "I am done and leaving" - not an objection, and it darkens the room
+    faster rather than saving it. What this rule watches for is the LED going ON,
+    so the occupant must press twice: off, then on again, within the 8 s that
+    keeps the latch's solo-press test from acting on the first press. That is the
+    same two-press gesture Keith already accepted for arming a daylight long
+    visit, so it is not a new thing to learn. The wall plate is at arm's reach.
 
     ON A CAP RUN THE PIR VOTE IS DELIBERATELY DISABLED. The 45 min ceiling exists
     precisely to defeat a stuck-on PIR, so a PIR reading 'on' cannot be allowed
     to extend it - otherwise the stuck sensor renews its own suppression forever.
-    The LED-press abort still works on a cap run, and it is the stuck-PIR
+    The LED gesture above still works on a cap run, and it is the stuck-PIR
     occupant's only recourse. That asymmetry is the whole reason cap_run exists.
     Note `trigger.id | default('')`: automation.trigger sets trigger to
     {'platform': None} and a bare trigger.id raises UndefinedError there.
@@ -2255,10 +2403,13 @@
     (measured on the MT latch: a run of 00:06:02 rewrote its slot at 00:06:11
     with a new context id), which defeats the context-id ownership guards in
     1786320000003/1786320000006 and would let this rule's own off masquerade as
-    a hand press. (iii) The final unconditional cancel of the override is
-    strictly after every transition this run can produce, so even a hypothetical
-    false arm is erased rather than left to suppress the off-rule and the away
-    backstop for the next 45 min.
+    a hand press. (iii) The final cancel of the override is strictly after every
+    transition this run can produce, so a stale override is erased rather than
+    left to suppress the off-rule and the away backstop for the next 45 min. It
+    is GATED, not unconditional - it fires only if the override has not moved
+    since just before the turn_off. An unconditional cancel there loses the race
+    where the occupant presses the LED back on inside the 2 s delay and the
+    latch arms a genuine fresh override; that press must win.
 
     NOT DONE HERE, deliberately: no power gang is touched (REQ-HOUSE-010,
     power_on_behaviour stays on, and cutting a gang orphans the room's
@@ -2296,7 +2447,8 @@
       id: cap
     # The quiet clock counts from the LATER of (PIR last_changed, override arm
     # time), so an override armed after the PIR had already gone quiet gets a
-    # full fresh 30 min instead of inheriting a nearly-expired clock.
+    # fresh 30-35 min instead of inheriting a nearly-expired clock. See the
+    # description for why the upper bound is 35 and not 30.
     - condition: template
       value_template: >-
         {% set s = states.binary_sensor.ct_p2_occupancy %}
@@ -2318,6 +2470,20 @@
         {{ expand('light.ct_down_1', 'light.ct_down_2')
            | selectattr('state', 'eq', 'on')
            | map(attribute='entity_id') | list }}
+  # grace_from is captured BEFORE the flash, not after it, so the occupant's
+  # whole warning window counts as a chance to object and not just the 30 s
+  # afterwards. On a cap run, and on a quiet run with a dead PIR, an LED press
+  # is the occupant's ONLY recourse - dropping the ~4.2 s of it that the flash
+  # occupies was throwing away a fifth of that window.
+  # led_flash records, in advance, whether the LED on/off fallback branch below
+  # is the one that will run (it runs iff no downlight is lit and the LED is).
+  # On THIS room that is the normal case, because the downlights sit behind wall
+  # gangs that are routinely cut. That branch toggles the LED SIX times itself,
+  # so its own last act would look exactly like a press and abort the run - see
+  # led_from after the choose.
+  - variables:
+      grace_from: "{{ as_timestamp(now()) }}"
+      led_flash: "{{ lit_downs | count == 0 and is_state('light.ct_led', 'on') }}"
   - choose:
     - conditions:
       - condition: template
@@ -2371,17 +2537,29 @@
           - delay: {milliseconds: 800}
     default:
     - stop: Room went dark before the warning - nothing to do
+  # led_from is the floor for the LED-press test. Normally it IS grace_from, so
+  # a press anywhere in the flash or the grace counts. But when the LED on/off
+  # fallback branch ran, this rule toggled the LED itself and left it ON about
+  # 0.8 s ago; measuring presses from grace_from there would make the run abort
+  # on its own warning and the room would never be darkened - and on THIS room,
+  # where that branch is the normal one, that would disable the rule outright.
+  # So on a led_flash run the floor moves to the LED's current last_changed,
+  # i.e. to our own final turn_on, and only a press after the warning counts. A
+  # press DURING an LED flash is not distinguishable from our own toggling by
+  # timestamp alone, and is not worth a context-comparison to chase.
   - variables:
-      grace_from: "{{ as_timestamp(now()) }}"
+      led_from: >-
+        {{ [grace_from, as_timestamp(states.light.ct_led.last_changed, 0)] | max
+           if led_flash else grace_from }}
   # LEVEL-triggered, not edge-triggered: a PIR that went 'on' during the ~4.2 s
   # flash is still 'on' here, and a state trigger on off->on would miss it.
   # On a cap run the PIR vote is DELIBERATELY disabled - the 45 min ceiling
-  # exists to defeat a stuck-on PIR, so a PIR cannot extend it. The LED-press
+  # exists to defeat a stuck-on PIR, so a PIR cannot extend it. The LED gesture
   # abort works on both, and is the stuck-PIR occupant's only recourse.
   - wait_template: >-
       {{ (not cap_run and is_state('binary_sensor.ct_p2_occupancy', 'on'))
          or (states('light.ct_led') == 'on'
-             and as_timestamp(states.light.ct_led.last_changed, 0) > grace_from) }}
+             and as_timestamp(states.light.ct_led.last_changed, 0) > led_from) }}
     timeout: '00:00:30'
     continue_on_timeout: true
   - if:
@@ -2399,6 +2577,8 @@
       {% set s = states.binary_sensor.ct_p2_occupancy %}
       {{ cap_run or (s is not none and s.state != 'on'
          and as_timestamp(s.last_changed, 0) <= grace_from) }}
+  - variables:
+      off_from: "{{ as_timestamp(now()) }}"
   - if:
     - condition: or
       conditions:
@@ -2416,10 +2596,34 @@
         - light.ct_down_1
         - light.ct_down_2
   - delay: '00:00:02'
-  - action: timer.cancel
-    target:
-      entity_id: timer.ct_shower_hold
-  mode: single
+  # TERMINAL CANCEL, now GATED on the override not having moved since off_from.
+  # It exists to erase a stale override in the case the branch above did not run
+  # (nothing was lit, so nothing was cancelled), and that case still works - an
+  # untouched timer's last_changed is old. What the gate stops is the 2 s race
+  # opened by the delay above: the occupant sees the room go dark, presses the
+  # LED back on inside those 2 s, the latch arms a fresh 45 min override and
+  # relights the downlights, and an unconditional cancel here would erase the
+  # override the human just asked for - leaving the room lit with nothing
+  # holding it, to be darkened again by the 4-min rule. This rule's own cancel
+  # in the branch above also moves last_changed, so after a normal kill the gate
+  # is False and this step correctly does nothing.
+  - if:
+    - condition: template
+      value_template: >-
+        {{ as_timestamp(states.timer.ct_shower_hold.last_changed, 0) <= off_from }}
+    then:
+    - action: timer.cancel
+      target: {entity_id: timer.ct_shower_hold}
+  # mode: queued, NOT single. With single + max_exceeded: silent a /5 sweep run
+  # in flight when timer.finished fires would SWALLOW the cap trigger, and if
+  # that sweep run then aborted on movement the 45 min cap would have expired
+  # with no flash, no grace and no kill - the silent fallback to the 4-min rule
+  # that Keith's decision 4 explicitly forbids. Queued at max 2 (the latch's own
+  # idiom) so the cap always gets its own run. A queued run does NOT re-evaluate
+  # conditions, but it is safe: if the first run already darkened the room the
+  # second finds nothing lit and stops at the choose's default.
+  mode: queued
+  max: 2
   max_exceeded: silent
 - id: '1786320000006'
   alias: CT - Relight downlights while long visit override active
@@ -2543,34 +2747,54 @@
     guard, because the test is on the RESULT (nothing is lit) rather than on who
     did it.
 
-    unavailable IS NOT off, and that is handled correctly here: only the literal
-    state 'on' counts as lit, so a room whose downlights have dropped off Matter
-    while the LED is genuinely on does NOT read as dark and the override stands.
-    The trigger is a bare to: 'off' rather than the house's usual
-    from: 'on' to: 'off' - deliberately, because an unavailable -> off recovery
-    in an otherwise dark room is also a room that should not be holding an
-    override, and the all-off condition below makes that safe.
+    unavailable COUNTS AS DARK HERE, and that is a deliberate asymmetry rather
+    than an oversight - an earlier draft of this note claimed the opposite and
+    was wrong. The condition tests `state == 'on'`, so an unavailable light is
+    NOT lit and a room of unavailable lights reads as dark and drops its
+    override. That is the behaviour Keith wants for a room nobody can see into,
+    but it is only safe because it cannot be reached by a radio glitch alone,
+    and THAT is what the trigger shape below buys.
 
-    THE 5 s DELAY IS LOAD-BEARING, twice. (i) It clears the release rule's flash,
-    whose LED fallback branch is off for 600 ms at a time and whose whole warning
-    runs ~4.2 s - without the delay this rule would cancel the override in the
-    middle of the warning. (ii) It lands INSIDE the latch's 8 s release settle
-    and therefore BEFORE the latch's own turn_off, so on a genuine hand release
-    the downlights are still lit at the 5 s mark, the all-off condition is False
-    and this rule exits without touching anything - the latch does its own cancel
-    at 8 s, in the correct order, ahead of its turn_off. It cannot loop, because
-    it touches no lights.
+    THE LED LEG CARRIES from: 'on', THE DOWNLIGHT LEGS DO NOT. A bare to: 'off'
+    on the LED would fire on an unavailable -> off recovery - a Matter node
+    coming back, measured twice on ct_led and once on mt_led in the 10-day pull.
+    Combine that with downlights that are themselves unavailable (the CT's
+    normal resting state, both gangs cut) and a live override on an occupied
+    room would be cancelled by nothing more than a radio reconnecting. The
+    from: 'on' makes the LED leg fire only on a genuine extinguish. The
+    downlight legs stay bare on purpose: a downlight recovering into 'off' in a
+    room that is otherwise already dark IS a room that should not be holding an
+    override, and the all-off condition below is what makes that safe.
+
+    THE 10 s DELAY IS LOAD-BEARING, twice. (i) It clears the release rule's
+    flash. That warning is 3 x (turn_on + 600 ms + turn_on + 800 ms), 4.2 s
+    nominal, and its LED fallback branch drives the LED off and on six times
+    over six H1 Pro round-trips - 5 s left under a second of margin and would
+    have cancelled the override in the middle of the warning on a slow radio.
+    (ii) It still lands before anything that matters on the latch path: a
+    genuine hand release cancels the override itself at the 8 s mark, so at 10 s
+    this rule finds the timer already idle and exits at the condition. Nothing
+    constrains this delay from above - running later than the latch is harmless
+    for exactly that reason - so the margin is bought cheaply. It cannot loop,
+    because it touches no lights.
   triggers:
+  # LED leg: from: 'on' REQUIRED - see the description. An unavailable -> off
+  # recovery must not be able to cancel a live override.
+  - trigger: state
+    entity_id: light.mt_led
+    from: 'on'
+    to: 'off'
+  # Downlight legs: bare to: 'off' on purpose. A downlight recovering into 'off'
+  # in an already-dark room should still drop a stale override.
   - trigger: state
     entity_id:
-    - light.mt_led
     - light.mt_down_1
     - light.mt_down_2
     - light.mt_down_3
     to: 'off'
   conditions: []
   actions:
-  - delay: '00:00:05'
+  - delay: '00:00:10'
   - condition: state
     entity_id: timer.mt_shower_hold
     state: active
@@ -2605,36 +2829,57 @@
     guard, because the test is on the RESULT (nothing is lit) rather than on who
     did it.
 
-    unavailable IS NOT off, and that matters MORE in this room than in the MT:
+    unavailable COUNTS AS DARK HERE, and that is a deliberate asymmetry rather
+    than an oversight - an earlier draft of this note claimed the opposite and
+    was wrong. The condition tests `state == 'on'`, so an unavailable light is
+    NOT lit. That matters MORE in this room than in the MT, because
     light.ct_down_1 and light.ct_down_2 sit behind wall gangs that are routinely
-    cut and read unavailable whenever they are. Only the literal state 'on'
-    counts as lit, so the normal CT case - both downlights unavailable, LED on -
-    correctly reads as LIT and the override stands. The trigger is a bare
-    to: 'off' rather than the house's usual from: 'on' to: 'off' - deliberately,
-    because an unavailable -> off recovery in an otherwise dark room is also a
-    room that should not be holding an override, and the all-off condition below
-    makes that safe.
+    cut and read unavailable whenever they are: the CT's normal resting state is
+    two unavailable downlights, which this rule reads as dark. The whole safety
+    of that rests on the LED, the one fixture here that is always reachable, and
+    THAT is what the trigger shape below protects.
 
-    THE 5 s DELAY IS LOAD-BEARING, twice. (i) It clears the release rule's flash,
-    whose LED fallback branch is off for 600 ms at a time and whose whole warning
-    runs ~4.2 s - and on THIS room the LED fallback is the normal branch, not the
-    exception, because the downlights are usually unavailable. Without the delay
-    this rule would cancel the override in the middle of the warning. (ii) It
-    lands INSIDE the latch's 8 s release settle and therefore BEFORE the latch's
-    own turn_off, so on a genuine hand release the downlights are still lit at
-    the 5 s mark, the all-off condition is False and this rule exits without
-    touching anything - the latch does its own cancel at 8 s, in the correct
-    order, ahead of its turn_off. It cannot loop, because it touches no lights.
+    THE LED LEG CARRIES from: 'on', THE DOWNLIGHT LEGS DO NOT. A bare to: 'off'
+    on the LED would fire on an unavailable -> off recovery - a Matter node
+    coming back, measured twice on ct_led and once on mt_led in the 10-day pull.
+    With both downlights already unavailable, which is this room's normal state,
+    that single spurious edge would satisfy the all-off condition and cancel a
+    live override on an occupied room for no reason but a radio reconnecting.
+    The from: 'on' makes the LED leg fire only on a genuine extinguish. The
+    downlight legs stay bare on purpose: a downlight recovering into 'off' in a
+    room that is otherwise already dark IS a room that should not be holding an
+    override, and the all-off condition below is what makes that safe.
+
+    THE 10 s DELAY IS LOAD-BEARING, twice. (i) It clears the release rule's
+    flash. That warning is 3 x (turn_on + 600 ms + turn_on + 800 ms), 4.2 s
+    nominal, and on THIS room the LED off/on fallback is the NORMAL branch
+    rather than the exception, so the warning routinely costs six H1 Pro
+    round-trips - 5 s left under a second of margin and would have cancelled
+    the override in the middle of the warning on a slow radio. (ii) It still
+    lands before anything that matters on the latch path: a genuine hand release
+    cancels the override itself at the 8 s mark, so at 10 s this rule finds the
+    timer already idle and exits at the condition. Nothing constrains this delay
+    from above - running later than the latch is harmless for exactly that
+    reason - so the margin is bought cheaply. It cannot loop, because it touches
+    no lights.
   triggers:
+  # LED leg: from: 'on' REQUIRED - see the description. An unavailable -> off
+  # recovery must not be able to cancel a live override, and on this room both
+  # downlights are usually unavailable so that edge would be the whole test.
+  - trigger: state
+    entity_id: light.ct_led
+    from: 'on'
+    to: 'off'
+  # Downlight legs: bare to: 'off' on purpose. A downlight recovering into 'off'
+  # in an already-dark room should still drop a stale override.
   - trigger: state
     entity_id:
-    - light.ct_led
     - light.ct_down_1
     - light.ct_down_2
     to: 'off'
   conditions: []
   actions:
-  - delay: '00:00:05'
+  - delay: '00:00:10'
   - condition: state
     entity_id: timer.ct_shower_hold
     state: active
