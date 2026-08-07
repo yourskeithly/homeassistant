@@ -10,56 +10,52 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
-# MT manual-off override (Keith 2026-08-04: override scoped to the MT only;
-# LR/BR3 overrides removed the same day - 10-day evidence pull showed hurt
-# outnumbered helped ~4:1, almost all cross-room collateral and deep-window
-# re-entries). Started by the MT day-only manual-off rule, checked only by
-# the MT motion-on rule, cancelled early once the MT has been P2-clear 4 min
-# (exit confirmed, matched to the MT off-rule's vacancy definition); 20 min is
-# the hard cap. restore: true so an active suppression survives a restart.
+# TOILET LONG-VISIT OVERRIDES - ONE MECHANISM PER ROOM, NOT TWO.
+# Keith 2026-08-07, REQ-HOUSE-023. This block used to describe a two-mechanism
+# world - an anti-relight "manual override" suppression timer AND a "shower
+# hold" latch, in each room, four timers in all. That world is GONE. On
+# 2026-08-07 Keith collapsed both toilets onto a SINGLE override, and the
+# timers mt_manual_override and ct_manual_override were DELETED along with the
+# four automations that armed and cancelled them (1786025520001,
+# 1786320000004, 1786300000001, 1786320000005). Do NOT reintroduce them
+# without reading the REQ-HOUSE-023 entry in docs/REQUIREMENTS.md first - a
+# second override mechanism is precisely what he asked to be rid of.
 #
-# Toilet shower-hold latches (Keith 2026-08-06, REQ-HOUSE-019). A hand-pressed
-# toilet LED ON means "I am here, do not switch off" and arms the room's hold;
-# a hand-pressed LED OFF means "I am done" and both cancels the hold AND
-# switches the room's downlights off immediately (before this, the 22:24:08
-# CT press on 2026-08-05 left the downlights burning another 4m59s until the
-# 4-min off-rule fired). While a hold is active the room's off-rule, its /5
-# sweep and the away backstop all stand down - the timer's core-enforced expiry
-# is the substitute backstop, which is why the caps are hard limits and not
-# advisory. Both rooms are now 45 min: the MT's 2 h was set against its old
-# 15-min off-rule and was rescaled to the CT's 45 min on 2026-08-07 when Keith
-# put both toilets on the same 4-minute rule (REQ-HOUSE-021).
+# What remains is Keith's two-scenario spec, identical in both rooms
+# (REQ-HOUSE-022 is a standing directive that the MT and CT run the same
+# implementation; the only legitimate difference is the MT's three downlights
+# against the CT's two).
+#   SHORT visit - lux under 50 plus motion lights the room, and 4 minutes with
+#   no movement turns it off. No timer is involved at all.
+#   LONG visit  - a human hand-presses the dumb LED ON. That arms the room's
+#   timer below, lights the room on the hour's ladder EVEN IF LUX IS 50 OR
+#   ABOVE, and holds the room until either 30 minutes with no movement (three
+#   flashes as a warning, 30 s of grace, then all lights off) or a manual LED
+#   off (all room lights off immediately).
 #
-# CT manual override (Keith 2026-08-06, REQ-CT-003). Same idea as the MT one
-# below, and since 2026-08-07 the SAME 20 min - the MT's 1 h was rescaled to
-# match when both toilets went to a 4-min off-rule. The original reasoning was
-# the CT's and now applies to both: a pass-through toilet with a 4-min off-rule
-# lets a stale suppression hurt sooner. Evidence 7 saves to 3 hurts (2.3:1)
-# over the 10-day pull, better supported than the MT's live 1.5:1.
+# While the timer is active the room's 4-min off-rule, its /5 sweep and the
+# away backstop all stand down, so the 45 min duration is a HARD CAP and not
+# advisory - it is what stops a stuck-on PIR holding a room lit indefinitely.
+# Keith chose 45 min knowing it is shorter than a long bath. When it expires
+# the room gets the same three-flash warning and 30 s grace as a quiet
+# timeout, not a silent fallback to the 4-minute rule.
 #
-# restore: true on all three so an active hold or suppression survives a
-# restart - a restart mid-shower must not un-hold the room.
+# restore: true so an active override survives a restart - a restart mid-visit
+# must not drop the room back to the 4-minute rule under someone.
+#
+# THE OBJECT IDS ARE FROZEN AT *_shower_hold ON PURPOSE. Renaming them to
+# something like *_long_visit would mint new entity_ids and orphan the restore
+# records for zero behavioural gain, which is the same reasoning that keeps
+# this house's automation entity_id slugs frozen at their first alias. Only
+# the friendly names were updated.
 timer:
-  # 2026-08-07 (REQ-HOUSE-021): rescaled from 1 h / 2 h to the CT's 20 min /
-  # 45 min when Keith put both toilets on the same 4-minute off-rule. These
-  # caps were derived from the MT's old 15-min timeout; at 4 min a stale
-  # suppression bites sooner and for a larger share of a visit, which is the
-  # same reasoning that set the CT's numbers in the first place.
-  mt_manual_override:
-    name: MT Manual Override
-    duration: "00:20:00"
-    restore: true
   mt_shower_hold:
-    name: MT Shower Hold
+    name: MT Long Visit Override
     duration: "00:45:00"
     restore: true
   ct_shower_hold:
-    name: CT Shower Hold
+    name: CT Long Visit Override
     duration: "00:45:00"
-    restore: true
-  ct_manual_override:
-    name: CT Manual Override
-    duration: "00:20:00"
     restore: true
 
 # House-wide "someone is moving" signal (Keith 2026-08-03). Holds 'on' for
