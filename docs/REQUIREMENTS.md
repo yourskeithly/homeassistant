@@ -47,9 +47,18 @@ retired-automations subtable — deleted automations move there, never silently 
   early if the room has been quiet for long enough that nobody can plausibly be in it).
 - **override timer** — the opposite of a latch, and the two must never be confused. A
   *latch* (LED pressed ON) says "do not switch my lights OFF"; an *override timer*
-  (lights switched OFF by hand) says "do not switch my lights back ON". Each toilet is
-  to end up with one of each — see REQ-HOUSE-012 and REQ-CT-003 for the override
-  timers, REQ-HOUSE-019 for the latches.
+  (lights switched OFF by hand) says "do not switch my lights back ON". Each toilet
+  has one of each — see REQ-HOUSE-012 and REQ-CT-003 for the override timers,
+  REQ-HOUSE-019 for the latches.
+  **Note for future readers: the two names have already been mixed up once, by Keith
+  himself, and his words must not be "corrected" in the wrong direction.** On 2026-08-06
+  he asked *"sorry, what does the 'hold' refer to? we should be just talking about when
+  the override timer was triggered by the LED turning on"* — which describes the **shower
+  hold / latch** (armed by an LED turning ON, keeps lights on), not the override timer
+  (armed by a manual OFF, only suppresses turn-ONs). The mechanism he was asking about,
+  and the one the answer given to him described, is the **shower hold**. His intent was
+  unambiguous either way — lights kept on past 30 minutes of stillness must be cleared.
+  Recorded in full under REQ-HOUSE-021.
 - **status quo (of a room)** — the room's ordinary automatic behaviour: motion lights it
   when dark, the room's own timeout switches it off. "Return the room to status quo"
   means every hold and every suppression is cleared, not just the one the house happens
@@ -468,8 +477,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Why / trade-offs:** Keith accepted that the ceiling-mounted PIR cannot see a
   motionless seated person and that ~half of visits (per the prior 8 days of history)
   will go dark mid-visit at this timeout — a wave relights instantly, measured at
-  2–12 s from the ceiling mount on 2026-08-05 (19:57:27 and 20:27:00). The MT
-  deliberately uses 15 min instead; do not copy this value there.
+  2–12 s from the ceiling mount on 2026-08-05 (19:57:27 and 20:27:00).
+  **RETIRED 2026-08-07:** this entry used to warn "The MT deliberately uses 15 min
+  instead; do not copy this value there." Keith ruled the opposite on 2026-08-07 — the MT
+  now runs this same 4 min (REQ-HOUSE-021). The two off-rules are deliberate twins and a
+  change to one is a question about both.
   This 4-minute value is UNCHANGED by Keith's 2026-08-05 decision to put the
   human-asserted occupancy latch in this room too (REQ-HOUSE-019): the latch holds the
   off-rule back while it is held, it does not alter the timeout.
@@ -690,11 +702,20 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     real fix for the mid-shower blackouts, REQ-HOUSE-019) or reports that none exists,
     in which case the ~30 s all-three offs need another explanation.
 
-### REQ-MT-002 — Master-toilet lights off after 15 minutes empty
+### REQ-MT-002 — Master-toilet lights off after 4 minutes empty — [WAS 15 MIN; REOPENED AND RESCALED 2026-08-07 → REQ-HOUSE-021]
+
+> **SUPERSEDED IN PART.** The value is now **4 minutes**, matched to the common toilet
+> by Keith's consistency ruling of 2026-08-07 (REQ-HOUSE-021), which reopened the closure
+> recorded below. Everything else in this entry — the rule's role, its sweep, its
+> shower-hold stand-down, the context/ownership behaviour of its offs — still stands.
+> **The "CLOSED at 15 minutes, do not re-open" text below is retained as history, not as
+> current policy.** Read REQ-HOUSE-021 for the current number and the cost Keith accepted.
 
 - **Stated:** 25 min on 2026-08-01 (commit `ad4b42d`, replacing a 2-min/10-min pair
   after eight days of history showed 80 wrongful turn-offs); cut to 15 min on
-  2026-08-03 at Keith's request — "25 minutes seems really long" (commit `bf8fe74`).
+  2026-08-03 at Keith's request — "25 minutes seems really long" (commit `bf8fe74`);
+  cut to **4 min on 2026-08-07** at Keith's request for consistency across both toilets
+  (REQ-HOUSE-021).
 - **Behaviour:** All four master-toilet lights (the LED and all three downlights —
   Down 1 since 2026-08-04, REQ-MT-003) turn off after the motion sensor has
   been quiet 15 minutes. Sole off-rule for the room. The off action carries
@@ -720,7 +741,8 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Why / trade-offs:** The PIR cannot see the shower or a seated person and went
   quiet up to 19.5 min during real visits; at 15 min occasional lights-off on a long
   shower is explicitly accepted (restated to Keith at the change).
-  **The timeout question is CLOSED at 15 minutes as of 2026-08-05.** The tester's
+  **[HISTORY — REOPENED 2026-08-07 BY REQ-HOUSE-021, WHICH SET 4 MIN.]
+  The timeout question is CLOSED at 15 minutes as of 2026-08-05.** The tester's
   7-day counterfactual makes 15 min the KNEE — the shortest timeout with ZERO wrongful
   offs, with only ~3.7 min/day of lit time even removable by shortening it. 15 minutes
   of quiet is unreachable INSIDE an occupied block (2026-08-05's 74-min and 107-min
@@ -736,10 +758,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
   | id | alias | role |
   |---|---|---|
-  | `1785902400002` | MT - Lights off after no motion 15 min | sole off-rule + sweep |
+  | `1785902400002` | MT - Lights off after no motion 4 min | sole off-rule + sweep |
 
-- **Status:** Active (verified enabled 2026-08-04). Value fixed at 15 min, closed
-  2026-08-05.
+- **Status:** Active. **Value is 4 min since 2026-08-07 (REQ-HOUSE-021).** The
+  "fixed at 15 min, closed 2026-08-05" status it carried before is superseded.
 - **Open questions:**
   - ~~**The rule's own `description:` in `automations.yaml` is out of date**, still
     offering "restore 25 min or add a second presence signal before shortening again".~~
@@ -793,7 +815,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | id / entity | alias | role |
   |---|---|---|
   | `1781711024405` | MT - Lights on when dark + motion | Down 1 in the ladder targets, the any-light-on "dark" alternative, and the not-all-on gate; the LED night fallback now requires ALL THREE downs unreachable |
-  | `1785902400002` | MT - Lights off after no motion 15 min | Down 1 in the off set; the `light.turn_off` gained `continue_on_error: true` (reviewer D4 — one unavailable down must not abort the rest of the sweep) |
+  | `1785902400002` | MT - Lights off after no motion 4 min | Down 1 in the off set; the `light.turn_off` gained `continue_on_error: true` (reviewer D4 — one unavailable down must not abort the rest of the sweep) |
   | `1785952800001` | House - Toilet downlight offline alert | watches Down 1 (fifth node); MT branch suppressed unless BOTH MT gangs on and stable 5+ min (feed unproven; reviewer D1 — see REQ-HOUSE-003) |
   | `1786104000001` | House - Lights off backstop while away | Down 1 in the sweep set |
   | `1786190000001` | House - Away ghost light escalation (power cut) | watches Down 1, repeat-off tier only — deliberately NOT in the gang map while the feed is unproven |
@@ -1300,7 +1322,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   |---|---|---|
   | `1781705620945` | Study - Strips off after no motion 1 min | sweep + 1-min hold |
   | `1785902400001` | CT - Lights off after no motion 4 min | sweep + 4-min hold; **whole rule stands down during a CT shower hold since 2026-08-06** |
-  | `1785902400002` | MT - Lights off after no motion 15 min | sweep + 15-min hold; **whole rule stands down during an MT shower hold since 2026-08-06** |
+  | `1785902400002` | MT - Lights off after no motion 4 min | sweep + 15-min hold; **whole rule stands down during an MT shower hold since 2026-08-06** |
   | `1781712910632` | LR - Strips off after no motion 1 min | sweep + P2/camera holds |
   | `1781929450900` | BR3 - Spots off after no motion 5 min | sweep + 5-min camera hold |
   | `1785960000003` | Kitchen - Downlights off when kitchen empty | sweep + 2-min/5-min strip hold (REQ-KITCHEN-002) |
@@ -2261,7 +2283,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `1786300000001` | MT - Cancel override and shower-hold timers on vacancy | the MT vacancy release: cancels the hold at PIR-clear 30 min and the override at PIR-clear 15 min, in independent `if` blocks |
   | `1786320000005` | CT - Cancel override and shower-hold timers on vacancy | the CT vacancy release: hold at PIR-clear 12 min, override at 4 min, likewise independent |
   | `timer.mt_shower_hold`, `timer.ct_shower_hold` | MT / CT Shower Hold | the latches themselves — 2 h and 45 min hard caps, `restore: true`, in `Z:\configuration.yaml`. The caps are core-enforced and reload-proof, which is what makes standing the off-rules down safe |
-  | `1785902400002` | MT - Lights off after no motion 15 min | stands down entirely while the MT hold is active, `/5` sweep leg included (R1.9); stays at 15 min (REQ-MT-002) |
+  | `1785902400002` | MT - Lights off after no motion 4 min | stands down entirely while the MT hold is active, `/5` sweep leg included (R1.9); stays at 15 min (REQ-MT-002) |
   | `1785902400001` | CT - Lights off after no motion 4 min | same for the CT hold (R1.9, mandatory); stays at 4 min (REQ-CT-002). Back IN scope for config changes, having been out of scope since Keith dropped its `continue_on_error` fix — which is still deliberately not set |
   | `1786104000001` | House - Lights off backstop while away | its toilet branches carry the same hold conditions (R1.9). Its `/5` sweep produced the second measured false release, 2026-08-05 08:26:01, and its 0.31 s context rewrite is what proves the ownership test must sit in `conditions:` (REQ-HOUSE-008) |
   | `1781711024405` | MT - Lights on when dark + motion | KEEPS switching the LED on automatically; gained `states('light.mt_led') != 'on'` ANDed in front of its LED `if` (the Finding 1 redundant-`turn_on` bug), and an active hold as a third bypass arm on its override gate. Nothing removed |
@@ -2378,7 +2400,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
       **every hold and suppression on the room** (R2.1). "Kicks things back to status
       quo" is Keith's own wording and is to be read literally.
 
-### REQ-HOUSE-020 — Catch-all: a toilet left lit goes dark after 30 minutes of no movement, with a three-flash warning — [STATED 2026-08-06, BEING DESIGNED — NOT BUILT]
+### REQ-HOUSE-020 — Catch-all: a toilet left lit goes dark after 30 minutes of no movement, with a three-flash warning — [BUILT AND LIVE 2026-08-06; fires THROUGH an active shower hold, confirmed by Keith]
 
 - **Stated:** 2026-08-06, Keith, verbatim: *"for the toilet automation, I need a
   catch-all automation in case someone forgets to turn off the LED. Let's set that if
@@ -2389,7 +2411,19 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   toilets)."* Said the same day as, and shortly after, the shower-hold latch and the CT
   override timer actually shipped (commit `441ebf6`, verified live) — so this lands on
   top of behaviour that is now live, not on top of a design.
-- **Behaviour (REQUESTED — nothing is built):** If nobody has moved in a toilet for half
+  **Confirmed 2026-08-06 (same day, after the build shipped), Keith, verbatim:** *"sorry,
+  what does the 'hold' refer to? we should be just talking about when the override timer
+  was triggered by the LED turning on, then yes, same implementation for both toilets, if
+  the lights are on hold for more than 30 minutes without any movements in the toilets, it
+  should flash 3 times to warn any occupants, then proceed to turn off all lights. Please
+  ensure that ALL automations are the same for both toilets."* This closes open question 2
+  — **the catch-all fires THROUGH an active shower hold, on Keith's own word, and is no
+  longer an assumption.** (His question about what "hold" means, and the fact that his
+  description of it conflates the shower hold with the override timer, is recorded under
+  REQ-HOUSE-021 and in the glossary; his intent here is unambiguous.) The last sentence,
+  *"ensure that ALL automations are the same for both toilets"*, goes further than this
+  requirement and is recorded as its own requirement, **REQ-HOUSE-021**.
+- **Behaviour (BUILT AND LIVE 2026-08-06, commit `812f582`):** If nobody has moved in a toilet for half
   an hour, every light in that toilet switches off — and the lights flash three times
   first, so that anyone still in the room is warned it is about to happen. It applies to
   both toilets, and Keith asked for the two rooms to behave consistently with each other.
@@ -2408,11 +2442,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   which the room's normal timeout has been switched off by design. This requirement is
   the safety net underneath that.
   What must NOT happen:
-  - It must **not** become the room's ordinary timeout, and it changes no number already
-    agreed. The master toilet stays at 15 minutes (REQ-MT-002, closed at 15 on
-    2026-08-05) and the common toilet at 4 minutes (REQ-CT-002). Being longer than both,
-    it can only ever be the rule that fires when the ordinary rule was suppressed or
-    blocked — which is what "catch-all" means.
+  - It must **not** become the room's ordinary timeout, and *this* requirement changes no
+    ordinary-timeout number. As built it left the master toilet at 15 minutes and the
+    common toilet at 4 minutes (REQ-MT-002, REQ-CT-002). Being longer than both, it can
+    only ever be the rule that fires when the ordinary rule was suppressed or blocked —
+    which is what "catch-all" means. **Note for later readers:** the master toilet's 15
+    minutes were separately reopened by Keith on 2026-08-06 and are to become 4 minutes
+    (REQ-HOUSE-021). That is a different decision by a different statement; it does not
+    make this rule the ordinary timeout, and 30 minutes stays 30 minutes.
   - The warning flash must **not** be read by the house as a hand press. The two latch
     rules trigger on precisely the transitions a flash produces — an LED going off→on
     arms the room's hold, and on→off releases it AND darkens the room immediately
@@ -2430,12 +2467,51 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     is the case nobody has measured.
   - No mode gate belongs on it. Guest Mode and Movie Mode are living-room-only
     (REQ-HOUSE-014) and neither toilet gates on them; nothing here changes that.
-  **Nothing beyond Keith's two numbers is agreed** — the 30 minutes and the three
-  flashes are his. The flash pattern and duration, which lights flash, the grace period
-  between the flash and the off, whether an occupant can cancel it by moving, and whether
-  it fires through an active hold are all open (below).
+  **Two of Keith's numbers, and the rest decided in the build.** The 30 minutes and the
+  three flashes are his; so, since his confirmation of 2026-08-06, is "it fires through an
+  active hold". Everything else — the flash pattern, which lights flash, the grace period,
+  the movement cancel — was settled by ha-architect in commit `812f582` and is recorded
+  here **as built**, verified in `automations.yaml` and read back live on 2026-08-06:
+  - **It is deliberately ungated.** It fires through an active `timer.mt_shower_hold` /
+    `timer.ct_shower_hold`, through either manual-override timer, at any hour, and whether
+    or not away is armed. This is Keith's confirmed reading of his own words.
+  - **The warning is a brightness DIP, not an off/on flash, wherever a downlight is lit** —
+    three cycles of `brightness_pct: 1` (Matter level 3, so the entity never reports `off`)
+    and back to the room's time-of-day tier, 600 ms down / 800 ms up. That produces no
+    on→off transition at all, so the shower-hold latch, the override starter and the MT
+    relight rule are *designed out* of it rather than merely guarded against it, and the
+    away ghost escalation — whose only guard is parent/user context, which a sweep-driven
+    run would pass — cannot be reached either. Measured on `light.mt_down_2`: state read
+    `on` in all 34 REST samples and `last_changed` never moved across three cycles.
+  - **The LED off/on fallback runs only when the LED is the room's only lit fixture**, and
+    ends with the LED ON, so it never sends a `turn_on` to an already-lit LED (the 2-in-25
+    toggle-off defect, REQ-HOUSE-019 Finding 1).
+  - **An occupant CAN cancel it by moving.** After the flash the rule waits up to 30
+    seconds for the room's PIR to read occupied; if it does, the run stops and the lights
+    are left on.
+  - **The clock is time-since-last-change arithmetic, not `state: 'off' for:`**, because
+    the latter evaluates False on an unavailable sensor — i.e. it would switch the rule off
+    in one of the very situations it exists for. Unavailable/unknown counts as "not
+    moving" and the clock restarts from the moment the sensor died. **Accepted residual,
+    stated to Keith:** with a dead PIR a genuinely occupied toilet goes dark at 30 minutes
+    and waving cannot rescue it — only the wall plate.
+  - **It trips at PIR-clear 29:30, not 30:00**, so the warning precedes Keith's stated
+    deadline rather than trailing it, and so the three flashes always complete before
+    `1786300000001` cancels the MT hold at PIR-clear 30:00 and re-arms the 15-minute rule's
+    sweep. The off lands at about 30:04.
+  - **Order is load-bearing:** the shower hold is cancelled BEFORE the `turn_off` (so the
+    MT relight rule cannot see a hold-active downlight-off and relight the room), the
+    `turn_off` is deliberately NOT the run's last step (a terminal off is rewritten with a
+    fresh context and would masquerade as a hand press), and both of the room's timers are
+    cancelled unconditionally at the end.
+  - **The two rooms' rules are structurally identical** — same triggers, same conditions,
+    same flash, same order, differing only in the room's own entity names and light count.
+    That was verified line-for-line on 2026-08-06 and is what Keith's *"ensure that ALL
+    automations are the same for both toilets"* asks for; the wider harmonisation his words
+    also demand is REQ-HOUSE-021.
 
-  **Acceptance tests (to be run when it ships, in this document's usual style):**
+  **Acceptance tests (the rule SHIPPED 2026-08-06; no test result is recorded here yet —
+  see open question 9):**
   - **A1 — it fires where the ordinary rule cannot.** Arm the room's hold by hand, leave
     the room genuinely empty, and confirm all of that toilet's lights are off within
     30 minutes plus the flash and grace. Both toilets.
@@ -2514,7 +2590,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   |---|---|---|
   | *(new)* MT 30-minute catch-all | — | **NOT CREATED.** The master toilet's rule: flash, then all four lights off |
   | *(new)* CT 30-minute catch-all | — | **NOT CREATED.** The common toilet's rule: flash, then all three lights off. Keith asked for the two to be consistent |
-  | `1785902400002` | MT - Lights off after no motion 15 min | the ordinary timeout this sits UNDER; unchanged at 15 min (REQ-MT-002). Stands down while `timer.mt_shower_hold` is active — the gap the catch-all covers |
+  | `1785902400002` | MT - Lights off after no motion 4 min | the ordinary timeout this sits UNDER; unchanged at 15 min (REQ-MT-002). Stands down while `timer.mt_shower_hold` is active — the gap the catch-all covers |
   | `1785902400001` | CT - Lights off after no motion 4 min | same for the CT; unchanged at 4 min (REQ-CT-002). Stands down while `timer.ct_shower_hold` is active |
   | `1786320000001` | MT - Shower hold latch (manual LED) | the latch this is the safety net for. Triggers on `light.mt_led` off→on (arm) and on→off (release + immediate downlights off) — the exact transitions a warning flash imitates |
   | `1786320000003` | CT - Shower hold latch (manual LED) | same for the CT, on `light.ct_led` |
@@ -2591,6 +2667,218 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
 ---
 
+### REQ-HOUSE-021 — Both toilets run the same off-rule and the same derived timers (master rescaled to the common toilet) — [BUILT AND LIVE 2026-08-07]
+
+- **Stated:** 2026-08-07, Keith, opening with a fault report — *"can you check why does my
+  master toilet lights not turn off?"* — and then, on being shown the MT was working
+  correctly at its configured 15 min: *"the lights are supposed to turn off 4 minutes
+  after there is no action, when the override is not activated. Why does it not turn off
+  after 4 minutes? and we supposed to have consistent automations for both toilets."*
+- **The report was not a fault.** Diagnosis before any change: the MT off-rule was firing
+  perfectly, at 15:00–15:01 after every PIR-clear edge, seven times in the 12 h to
+  07:10 (18:56:30, 19:51:44, 20:26:27, 21:46:43, 22:22:54, 02:00:15, 04:20:48 local), all
+  attributed in the logbook to `1785902400002`. Keith's "4 minutes" was the **common**
+  toilet's number (REQ-CT-002). The master had never been on 4 min — it went 2/10 min →
+  25 min (2026-08-01) → 15 min (2026-08-03, his own request). So this requirement is a
+  **new decision**, not a bug fix, and it is recorded as one.
+- **Decision:** Both toilets run **4 minutes**, and every timer derived from the room's
+  timeout is rescaled so the master is a mirror of the common toilet. Keith chose "both at
+  4 min" over "both at 15 min", a middle value, and leaving the asymmetry in place, and
+  separately chose to rescale the derived timers rather than move the timeout alone.
+- **What changed (master toilet only; the common toilet is the reference and is untouched):**
+
+  | Setting | Was (MT) | Now (MT) | Matches CT |
+  |---|---|---|---|
+  | Off-rule timeout (`1785902400002`) | 15 min | **4 min** | yes |
+  | `timer.mt_manual_override` cap | 1 h | **20 min** | yes |
+  | `timer.mt_shower_hold` cap | 2 h | **45 min** | yes |
+  | Override vacancy-cancel (`1786300000001`) | PIR-clear 15 min | **PIR-clear 4 min** | yes |
+  | Shower-hold vacancy-cancel (`1786300000001`) | PIR-clear 30 min | **PIR-clear 12 min** | yes |
+  | 30-min catch-all (`1786406400001`) | 30 min | 30 min (unchanged) | already matched |
+
+  The timer caps live in `configuration.yaml`, not `automations.yaml`, and were rescaled
+  there as well as in the `timer.start` calls — both were needed, since the helper default
+  is what a restore falls back to.
+- **Why / trade-offs — the cost is real and was stated to Keith before he chose:**
+  The 2026-08-05 seven-day counterfactual made **15 min the knee** for the master: the
+  shortest timeout with ZERO wrongful offs. Below it, 12 min ≈ 1 wrongful off/week, 10 min
+  ≈ 3/week, and below 8 min the rate climbs steeply. **4 min is far below that knee**, so
+  the master will now go dark mid-visit on a seated or showering visit *routinely, not
+  occasionally* — the same trade the common toilet has run since 2026-08-01, where ~half of
+  visits go dark mid-visit and a wave relights them. Keith accepted this.
+  **What makes it defensible now and did not on 2026-08-05:** the human-asserted LED latch
+  (REQ-HOUSE-019) shipped 2026-08-06. A hand-pressed LED ON arms `timer.mt_shower_hold` and
+  stands the whole off-rule down. REQ-MT-002's closure explicitly set "new evidence" as the
+  bar for reopening and named the latch as the intended lever instead of the number; the
+  latch existing is that new evidence. **It only protects a visit where the LED was actually
+  pressed — an unpressed shower WILL go dark at 4 min.**
+- **This REOPENS and SUPERSEDES the closure in REQ-MT-002.** That requirement recorded the
+  MT timeout as CLOSED at 15 min on 2026-08-05 with "do not re-open it". It is reopened here
+  by Keith directly, on the consistency argument plus the latch. REQ-CT-002's standing
+  warning — *"The MT deliberately uses 15 min instead; do not copy this value there"* — is
+  **retired**: the two off-rules are now deliberate twins, and a future change to one is a
+  question about both.
+- **Second-order effects checked, not assumed:**
+  1. **The catch-all's "E7 race" rationale is now obsolete.** `1786406400001` starts its
+     flash at PIR-clear 29:30 partly because `1786300000001` used to cancel the shower hold
+     at PIR-clear 30:00, re-arming the off-rule's `/5` sweep inside a 4-second window. With
+     the hold cancel moved to 12 min, that cancel now lands **17.5 minutes before** the flash
+     begins, so the race cannot occur. 29:30 is kept — the other reason (warning precedes
+     Keith's stated deadline rather than trailing it by 33 s) is unaffected. The CT catch-all
+     already documented the same non-race for its own 12 min; both rooms now read alike.
+  2. **The catch-all still has a job.** It went from double the off-rule to 7.5× it, but it
+     was never a timeout — it is the backstop for cases where the off-rule *cannot run*: a P2
+     stuck `unavailable` (which makes every `state: 'off' for:` test in both the off-rule and
+     the vacancy cancel evaluate False, while the catch-all's `last_changed` arithmetic keeps
+     counting), a hold surviving on MBR-doorway motion, or a light lit in a room the house
+     believes is empty. Those are unchanged.
+  3. **The shower-hold stand-down matters MORE at 4 min, not less.** 4 minutes of stillness
+     is utterly ordinary mid-shower. The independent-`if` structure of `1786300000001` (never
+     shared top-level conditions) is what stops the hold collapsing onto the off-rule's own
+     window; the 3:1 ratio between the two cancels is preserved, now on the CT's 4/12 rather
+     than the MT's former 15/30.
+  4. **The hub-side Aqara rule is untouched** and still does ~69% of the master's actual
+     off-switching, ~30 s off the hub's own occupancy edge. HA can neither see nor stop it.
+     Shortening HA's timeout does not change that share; it only means HA's own rule now
+     fires before the hub more often than it did.
+- **Delivered by:**
+
+  | id | alias | role |
+  |---|---|---|
+  | `1785902400002` | MT - Lights off after no motion **4 min** (renamed) | the timeout itself |
+  | `1786025520001` | MT - Start override timer on manual off (day only) | `timer.start` duration 1 h → 20 min |
+  | `1786300000001` | MT - Cancel override and shower-hold timers on vacancy | both vacancy windows 15/30 → 4/12 min |
+  | `1786320000001` | MT - Shower hold latch (manual LED) | `timer.start` duration 2 h → 45 min |
+  | `configuration.yaml` | `timer:` block | `mt_manual_override` 1 h → 20 min; `mt_shower_hold` 2 h → 45 min |
+
+  Descriptions rewritten in the same change so no rule still argues for its old number, and
+  the retired cross-references (`1785902400001`'s "MT uses 15 min instead", `1786320000003`'s
+  "45 min, not the MT's 2 h", `1786320000004`'s "20 min, not the MT's 1 h",
+  `1786406400002`'s E7 note) updated to say the divergence is gone.
+- **Status:** Built and live 2026-08-07. `check_config` passed; `automation.reload` and
+  `timer.reload` run; live read-back confirms all four toilet timers and all 13 toilet
+  automations enabled with the new values.
+- **Explicitly NOT changed by this requirement — still live divergences between the rooms,
+  each needing its own decision:**
+  1. **The override starter's day gate.** MT `1786025520001` is 06:00–21:00; CT
+     `1786320000004` is 06:00–23:00. The CT's 23:00 is documented as *this room's own night
+     boundary* and a deliberate refusal to copy the MT's 21:00 — a copied 21:00 would have
+     put the 2026-08-05 22:24:08 press that motivated the latch work outside the gate
+     entirely. Note the MT on-rule's own night boundary is 23:00, so the MT gate's 21:00 may
+     simply be stale. **Not touched: this is a behaviour choice, not a derived timer.**
+  2. **The `conversation` arm in the ownership guard.** CT `1786320000004` rejects voice offs
+     (6 of 8 spurious arms in the 10-day pull were Jarvis); MT `1786025520001` deliberately
+     omits it so a voice off DOES arm the MT override. Recorded as intentional at the time.
+  3. **`continue_on_error` on the off action.** MT `1785902400002` has it (reviewer fix D4);
+     CT `1785902400001` does not, because **Keith dropped that fix separately** — see
+     REQ-HOUSE-019 R1.9, which records `1785902400001` as back in scope for a different
+     reason while leaving this one out. Worth revisiting given the CT downlights' measured
+     83.9% / 71.0% unavailable rates, but it is Keith's call and was not part of this ruling.
+- **Open questions:**
+  1. **Does 4 min hold up in the master in practice?** The counterfactual predicts routine
+     mid-visit darkness. Close-out: re-run the wrongful-off count over the 7 days to
+     2026-08-14 and put the number to Keith, so the decision is revisited on evidence rather
+     than on irritation.
+  2. ~~**Should the two divergences above (day gate, conversation arm) also be aligned?**~~
+     **CLOSED 2026-08-07 → REQ-HOUSE-022.** Keith answered before being asked: "I need to
+     emphasize the same implementation for all automations for both toilets, please do not
+     let me repeat myself anymore." All three divergences were closed, plus a fourth
+     (the missing CT relight rule) found by a full audit.
+
+---
+
+### REQ-HOUSE-022 — The two toilets run the SAME implementation, rule for rule — [BUILT AND LIVE 2026-08-07]
+
+- **Stated:** 2026-08-07, Keith, after REQ-HOUSE-021 had aligned only the timeouts and the
+  derived timers: *"I need to emphasize the same implementation for all automations for both
+  toilets, please do not let me repeat myself anymore."* This is a **standing directive**,
+  not a one-off change request. It is recorded here so no future change re-introduces a
+  divergence and no future session asks him to re-decide it room by room.
+- **Also asked, and answered without a config change:** *"What is the difference between the
+  shower hold and override? if there is no difference, just simply and consolidate."*
+  **They are opposites, and were NOT consolidated.** Keith's premise — "the point of the
+  override is so that the user can indicate when they are going to shower, and after that
+  indication, the lights will not go off" — describes the **shower hold**, not the override.
+  Recorded here because the misconception is the natural reading of the name and will recur:
+
+  | | `*_shower_hold` (REQ-HOUSE-019) | `*_manual_override` (REQ-HOUSE-012 / REQ-CT-003) |
+  |---|---|---|
+  | Armed by | a hand-pressed LED **ON** | any room light going **OFF** with no HA-visible cause |
+  | Asserts | "I am here — **do not switch off**" | "I switched these off — **do not switch back on**" |
+  | Suppresses | the **off**-rule, its `/5` sweep, and the away backstop | the **on**-rule (motion will not relight) |
+  | Released by | hand LED off, PIR-clear 12 min, or the 45 min cap | PIR-clear 4 min, or the 20 min cap |
+
+  Consolidating them would produce a single signal that simultaneously keeps lights on and
+  keeps them off. **The feature Keith wants already exists and is the shower hold**: press
+  the LED on by hand and the off-rule stands down entirely. If anything is wrong here it is
+  discoverability, not design — see open question 1.
+- **What changed — a full audit of all seven rule pairs, not just the ones previously
+  flagged.** Four divergences existed; all four are closed:
+
+  | # | Divergence | Was | Now |
+  |---|---|---|---|
+  | 1 | On-rule night bypass of the override (`1781711024405` / `1781709066696`) | MT 21:00–06:00, CT 23:00–06:00 | **both 23:00–06:00** |
+  | 2 | Override starter day gate (`1786025520001` / `1786320000004`) | MT 06:00–21:00, CT 06:00–23:00 | **both 06:00–23:00** |
+  | 3 | Ownership guard `conversation` arm (`1786025520001`) | CT rejected voice offs, MT did not | **both reject voice offs** |
+  | 4 | `continue_on_error` on the off action (`1785902400001`) | MT had it, CT did not | **both have it** |
+  | 5 | Relight-while-hold rule | MT only (`1786320000002`) | **CT mirror built as `1786320000006`** |
+
+  **#1 and #2 are the same boundary and MUST move together** — the starter's day gate and the
+  on-rule's night bypass are complementary. Split them and a window opens where the override
+  can be armed but never bypassed. 23:00 was chosen over 21:00 because it is each room's own
+  night boundary everywhere else (both on-rules gate the LED on `6 <= h < 23`, and both
+  brightness ladders end their last daytime tier at 23), and because the CT's 23:00 is
+  evidence-backed: a copied 21:00 would have put the 2026-08-05 22:24:08 press that motivated
+  the whole latch design outside the gate entirely. The MT's 21:00 appears to have been stale.
+  **#3** follows the CT's measured evidence — 6 of the 8 spurious CT arms in the 10-day pull
+  were Jarvis. A voice "turn the toilet lights off" is not a wall press and should not
+  suppress motion relighting for 20 min.
+  **#4** reverses Keith's earlier separate decision to drop it, under this standing directive.
+  It is also the safer direction on its own merits given the CT downlights' measured 83.9% /
+  71.0% unavailable rates — one unavailable light must not abort the rest of the sweep.
+  **#5** retires the design's "No CT equivalent" note. The original objection was that the CT's
+  radio unreliability made a relight "more likely to fight a dead radio than a ghost".
+  **That objection does not survive inspection:** a Matter node dropping off goes
+  `on → unavailable` and a recovering one goes `unavailable → off`; the trigger requires
+  `from: 'on' to: 'off'` explicitly, so **neither edge of a radio dropout can fire it** — the
+  same `from:` that both latch rules already document as load-bearing for this exact reason.
+  The other half of the objection (the CT has no hub-side Aqara rule) is still true and simply
+  means the CT rule will fire rarely, which is what a backstop does.
+- **Verification:** a normalised structural diff of all seven pairs — descriptions stripped,
+  `mt_`→`ct_` renamed, and the master's third downlight removed so the comparison is about
+  implementation rather than bulb count — reports **IDENTICAL for all seven**. Live after
+  reload: 7 MT rules and 7 CT rules, every one paired and `on`. The `conversation` guard was
+  confirmed to resolve against real entities (`conversation.home_assistant`,
+  `conversation.google_ai_conversation`) rather than silently evaluating False.
+- **Delivered by:**
+
+  | id | alias | change |
+  |---|---|---|
+  | `1781711024405` | MT - Lights on when dark + motion | night bypass 21:00 → 23:00 |
+  | `1786025520001` | MT - Start override timer on manual off (day only) | day gate 21:00 → 23:00; `conversation` arm added |
+  | `1785902400001` | CT - Lights off after no motion 4 min | gained `continue_on_error: true` |
+  | `1786320000006` | **CT - Relight downlights while shower hold active** | **NEW** — exact mirror of `1786320000002` |
+
+- **Status:** Built and live 2026-08-07. `check_config` passed, `automation.reload` run, live
+  read-back confirms 7/7 paired rules enabled.
+- **The ONE remaining asymmetry, and it is physical, not an implementation choice:**
+  `1786190000001` (House - Away ghost light escalation) cuts wall gangs for MT / MBR /
+  corridor downlights and has no CT branch. It can only act on a **proven** gang mapping
+  (`light.mt_down_2 → light.mt_down_main_power`, `light.mt_down_3 → light.mt_down_shower_power`,
+  and the two MBR pairs). **No CT gang mapping exists**, and cutting an unmapped or wrong gang
+  orphans the room's Thread-routed P2 and silently kills its motion lighting. This cannot be
+  mirrored by editing YAML — it needs a physical walkaround to prove which gang feeds each CT
+  downlight. Recorded as blocked-on-hardware, not as a deferred choice.
+- **Open questions:**
+  1. **Does Keith know the shower hold exists and how to arm it?** He described its exact
+     behaviour while naming the override, which suggests the feature is not discoverable —
+     the arming gesture is "press the LED on by hand" and nothing surfaces that. Close-out:
+     confirm with him whether the LED press is what he actually does before a shower, and if
+     not, find the gesture he *does* make and arm the hold from that instead.
+  2. **The CT gang walkaround** (above) — needed before the ghost escalation can cover the CT.
+
+---
+
 ## Traceability table
 
 All 25 automations verified **enabled** against the live system on 2026-08-06, with
@@ -2613,7 +2901,7 @@ are frozen legacy slugs — several no longer match the alias (e.g.
 | `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001, REQ-CT-003 (override gate, since `441ebf6`), REQ-HOUSE-019 (LED redundancy guard + hold bypass arm, since `441ebf6`) |
 | `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 hold condition, since `441ebf6`) |
 | `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-012, REQ-HOUSE-019 (LED redundancy guard + hold bypass arm, since `441ebf6`) |
-| `1785902400002` | MT - Lights off after no motion 15 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 hold condition, since `441ebf6`) |
+| `1785902400002` | MT - Lights off after no motion 4 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 hold condition, since `441ebf6`) |
 | `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-014 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
@@ -2632,6 +2920,7 @@ are frozen legacy slugs — several no longer match the alias (e.g.
 | `1786320000003` | CT - Shower hold latch (manual LED) | yes | REQ-HOUSE-019 (**new 2026-08-06**) |
 | `1786320000004` | CT - Start override timer on manual off (day only) | yes | REQ-CT-003 (**new 2026-08-06**), REQ-HOUSE-019 (swallows the arm while a hold runs) |
 | `1786320000005` | CT - Cancel override and shower-hold timers on vacancy | yes | REQ-CT-003 (override cancel at 4 min), REQ-HOUSE-019 (hold cancel at 12 min) (**new 2026-08-06**) |
+| `1786320000006` | CT - Relight downlights while shower hold active | yes | REQ-HOUSE-019, REQ-HOUSE-022 (**new 2026-08-07** — mirror of `1786320000002`, closing the last implementation divergence between the toilets) |
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
