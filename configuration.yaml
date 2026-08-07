@@ -14,8 +14,8 @@ scene: !include scenes.yaml
 # LR/BR3 overrides removed the same day - 10-day evidence pull showed hurt
 # outnumbered helped ~4:1, almost all cross-room collateral and deep-window
 # re-entries). Started by the MT day-only manual-off rule, checked only by
-# the MT motion-on rule, cancelled early once the MT has been P2-clear 15 min
-# (exit confirmed, matched to the MT off-rule's vacancy definition); 1 h is
+# the MT motion-on rule, cancelled early once the MT has been P2-clear 4 min
+# (exit confirmed, matched to the MT off-rule's vacancy definition); 20 min is
 # the hard cap. restore: true so an active suppression survives a restart.
 #
 # Toilet shower-hold latches (Keith 2026-08-06, REQ-HOUSE-019). A hand-pressed
@@ -26,23 +26,32 @@ scene: !include scenes.yaml
 # 4-min off-rule fired). While a hold is active the room's off-rule, its /5
 # sweep and the away backstop all stand down - the timer's core-enforced expiry
 # is the substitute backstop, which is why the caps are hard limits and not
-# advisory. MT 2 h / CT 45 min match each room's realistic longest visit.
+# advisory. Both rooms are now 45 min: the MT's 2 h was set against its old
+# 15-min off-rule and was rescaled to the CT's 45 min on 2026-08-07 when Keith
+# put both toilets on the same 4-minute rule (REQ-HOUSE-021).
 #
 # CT manual override (Keith 2026-08-06, REQ-CT-003). Same idea as the MT one
-# below but 20 min, not 1 h: the CT is a pass-through toilet with a 4-min
-# off-rule, so a stale suppression hurts sooner. Evidence 7 saves to 3 hurts
-# (2.3:1) over the 10-day pull, better supported than the MT's live 1.5:1.
+# below, and since 2026-08-07 the SAME 20 min - the MT's 1 h was rescaled to
+# match when both toilets went to a 4-min off-rule. The original reasoning was
+# the CT's and now applies to both: a pass-through toilet with a 4-min off-rule
+# lets a stale suppression hurt sooner. Evidence 7 saves to 3 hurts (2.3:1)
+# over the 10-day pull, better supported than the MT's live 1.5:1.
 #
 # restore: true on all three so an active hold or suppression survives a
 # restart - a restart mid-shower must not un-hold the room.
 timer:
+  # 2026-08-07 (REQ-HOUSE-021): rescaled from 1 h / 2 h to the CT's 20 min /
+  # 45 min when Keith put both toilets on the same 4-minute off-rule. These
+  # caps were derived from the MT's old 15-min timeout; at 4 min a stale
+  # suppression bites sooner and for a larger share of a visit, which is the
+  # same reasoning that set the CT's numbers in the first place.
   mt_manual_override:
     name: MT Manual Override
-    duration: "01:00:00"
+    duration: "00:20:00"
     restore: true
   mt_shower_hold:
     name: MT Shower Hold
-    duration: "02:00:00"
+    duration: "00:45:00"
     restore: true
   ct_shower_hold:
     name: CT Shower Hold
