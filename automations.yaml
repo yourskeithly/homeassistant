@@ -223,8 +223,7 @@
     override is worthless if a 4-min off-rule or its /5 sweep can fire straight
     through it, and at 4 min this room would undo one faster than any other.
     With the timer idle, or not yet created, the template is True and this rule
-    behaves exactly as it did before. continue_on_error is deliberately still
-    NOT set on the turn_off here - Keith dropped that separately.
+    behaves exactly as it did before.
 
     2026-08-07 (REQ-HOUSE-023) - LOGIC UNCHANGED, framing corrected.
     timer.ct_shower_hold is no longer a "shower hold" - it is THE long-visit
@@ -245,28 +244,114 @@
     vacancy test was a state condition pinned to the literal off with a 4-min
     for, and that form returns False on an unavailable sensor - so this rule was
     structurally DEAD for the whole of any P2 radio outage and the room stayed
-    lit until somebody pressed the LED. binary_sensor.ct_p2_occupancy was
-    unavailable for 27.1 h of the 168 h to 2026-08-09 23-00 local (16.1%), in 7
-    windows - 2026-08-04 00-11 (132 min), 02-37 (29.4), 03-20 (14.5), 07-14
-    (6.1), 07-38 (722), then 2026-08-09 08-01 (108.6) and 10-15 (614.9). The MT
-    twin measured 0.0% over the same week, so this is a CT-specific radio fault
-    and not a design fault; the battery reads 100. Inside today's 10-15 to 20-30
-    outage the 13-12 visit stayed lit 8.1 min and ended only on a manual LED
-    press. The vacancy test is now the same last_changed arithmetic that the
-    30-min release rule 1786406400002 has always used, at 240 s - unavailable
-    and unknown count as "not moving" and the clock restarts from the moment the
-    sensor died, so a real occupant still gets a full fresh 4 min after a
-    failure rather than an instant kill. The `s is not none` arm fails CLOSED if
-    the entity is missing entirely; without it there is no time reference and
-    the /5 sweep would silently degrade this into a 5-minute off-rule. The
-    second state trigger is what keeps it prompt, because the off edge never
-    fires on an off-to-unavailable transition. No `armed` term was carried over
-    from 1786406400002's copy of the template - see the comment at the condition
-    for why it would be dead code here.
+    lit until somebody pressed the LED. The vacancy test is now the same
+    last_changed arithmetic that the 30-min release rule 1786406400002 has
+    always used, at 240 s - unavailable and unknown count as "not moving" and
+    the clock restarts from the moment the sensor died. The `s is not none` arm
+    fails CLOSED if the entity is missing entirely; without it there is no time
+    reference and the /5 sweep would silently degrade this into a 5-minute
+    off-rule. The second state trigger is what keeps it prompt, because the off
+    edge never fires on an off-to-unavailable transition. No `armed` term was
+    carried over from 1786406400002's copy of the template - see the comment at
+    the condition for why it would be dead code here.
+
+    TWO REGIMES ON A DEAD SENSOR, and almost all the time is in the second one.
+    DOC CORRECTION 2026-08-10, no logic changed. The note that used to stand
+    here said a real occupant "still gets a full fresh 4 min after a failure
+    rather than an instant kill" and stopped there. That is true of one regime
+    only.
+    (A) THE SENSOR DIES WHILE THE ROOM IS ALREADY LIT. last_changed restarts at
+    the moment of death, so an occupant does get a full fresh 240 s. This regime
+    is only ever the FIRST 4 MINUTES of an outage.
+    (B) THE SENSOR HAS ALREADY BEEN DEAD LONGER THAN 240 s. The vacancy template
+    is then permanently True, so anything that comes on during the outage is
+    killed by the next /5 tick - 0 to 5 min, with the floor near zero and no
+    grace whatsoever. Measured, this is 98% of outage time. Of the 1627.5
+    unavailable-minutes on binary_sensor.ct_p2_occupancy in the 7 days to
+    2026-08-09 23-00 local, only 28.0 (1.7%) sit in regime A, those being the
+    first 4 min of each of the 8 windows in that period.
+    THE PATHS THAT REACH REGIME B WITH LIGHTS COMING ON are a wall-gang restore
+    firing power_on_behaviour on (all five downlight selects read on and stay
+    on, deliberately, so the gangs still work the dumb way),
+    script.power_cycle_mt_downs re-powering both MT gangs after its 5-min cut,
+    and hub-side or Aqara-app on-commands. Note what makes regime B the normal
+    case rather than a corner case - a gang cut is itself what orphans the
+    Thread-routed P2, so at the instant those lights come back the sensor is
+    GUARANTEED stale. That near-instant kill is judged DESIRABLE ghost-cleanup
+    and is consistent with the standing power_on_behaviour-stays-ON decision -
+    relights get cleaned up with an explicit turn_off, never by crippling the
+    wall gangs. The human case is not carried by regime A at all; it is carried
+    by the LED press, which is instant. Proven live on 2026-08-09 - a press at
+    13-12-15.122 armed the override at 13-12-15.125, 2.7 ms later.
+
+    THE REAL TIMINGS, corrected 2026-08-10. The rule fires at t_death plus
+    240.00 s and last_changed restarts at death, so the two clocks compose. A
+    sensor that dies 239.99 s into an off-run, i.e. a breath before the off-edge
+    trigger would have fired, buys the room another full 240 s and the kill
+    lands at 479.99 s - WORST CASE ABOUT 8-00 FROM THE SENSOR'S LAST REPORT, not
+    4-00. On top of that the P2 hold is a hard 60.0 s (of 403 CT on-runs in
+    retained history 270 ended at exactly 60.0 s, and the one short run, 14.0 s,
+    was truncated by a recovery from unavailable), so measured FROM THE
+    OCCUPANT'S LAST ACTUAL MOVEMENT the healthy path is 5-00 rather than 4-00
+    and the dead-sensor worst case is about 9-00. FLAP CAVEAT, and it matters -
+    this radio also produces sub-second unavailable blips, one measured at
+    531 ms on 2026-08-07 at 23-23-27, and every blip restarts last_changed and
+    so adds up to 4 min. A P2 degrading to blips more often than every 4 min
+    would leave this rule permanently unable to fire, which is the exact failure
+    this change exists to close.
+
+    THE SIZE OF THE HOLE, corrected 2026-08-10 - it was overstated here by about
+    130x. binary_sensor.ct_p2_occupancy was unavailable for 27.1 h of the 168 h
+    to 2026-08-09 23-00 local (16.1%), in 8 windows - 2026-08-04 00-11 (132
+    min), 02-37 (29.4), 03-20 (14.5), 07-14 (6.1), 07-38 (722), 2026-08-07 23-23
+    (0.01), then 2026-08-09 08-01 (108.6) and 10-15 (614.9). That number is
+    right and it stays, but it is a SENSOR-RELIABILITY fact and NOT the size of
+    this hole. The exposure this rule can actually act on is P2 dead AND a room
+    light on AND the override idle, and that measures 12.3 MINUTES over the same
+    7 days, in two windows, both of them LED-only - 2026-08-04 07-14-49 to
+    07-20-55 and 07-45-26 to 07-51-36. The MT twin measures 0.0 min over the
+    same week. The reason is structural and must not be forgotten - during a
+    gang-cut outage light.ct_down_1 and light.ct_down_2 are themselves
+    unavailable, so the any-light-on arm is False in 8 of the 12 CT windows in
+    retained history and this rule can only ever act on the LED. KEEP THE CHANGE
+    - it is correct, reload-proof and free - but do not let it be remembered as
+    a fix for 27 hours of failure.
+
+    WHAT THE OUTAGES ACTUALLY SHOW, corrected 2026-08-10. The evidence that used
+    to stand here cited the 2026-08-09 13-12 visit, lit for 8.1 min inside the
+    10-15 outage, as this rule being dead. It was not dead, it was STOOD DOWN -
+    the long-visit override was active for the whole of that 8.07 min (LED on
+    13-12-15.122, timer active 13-12-15.125, LED off 13-20-19.458, timer idle
+    13-20-27.465), so condition 1 held and this change would not have shortened
+    it by a second. The same is true of that day's 08-00-41 visit (LED on
+    08-00-41.861, override armed 2.1 ms later, LED off 08-08-04.841). Of the 12
+    CT and 5 MT unavailable windows in retained history the ONLY ones this
+    change alters are the two 2026-08-04 CT windows named above - the LED would
+    have gone dark at 07-18-49 instead of 07-24-55, and the /5 sweep would have
+    taken the second one within 5 min of 07-45-26 instead of 07-51-36. Every
+    other window is either override-covered or never had a light on at all.
+
+    THE SENSOR DIAGNOSIS WAS WRONG, corrected 2026-08-10. This used to read as a
+    CT-specific radio or battery fault. It is not - the battery reads 100 on
+    every single recovery, and the pattern is the house's known
+    gang-cut-orphans-the-Thread-router mechanism. 2026-08-04 - the room's
+    downlights, which ARE the Thread routers this P2 hops through, went
+    unavailable at 07-29-28 and 07-29-40, the P2 died 9 min later at 07-38-26,
+    both ct_down_power gangs read off at 07-51-36, they read on again at
+    19-29-11 and 19-29-31, and the P2 recovered at 19-40-27, 11 min after them.
+    2026-08-09 - downlights unavailable 10-07-29, P2 dead 10-15-53 to 20-30-48,
+    both gangs on at 20-22-47, P2 recovering 8 min after. Read the gang relays'
+    own timestamps as corroboration and not as the instant of the cut; on 08-04
+    the relay off report lagged the downlights by 22 min. Three of the 12
+    windows are not CT faults at all but sub-minute HOUSE-WIDE restart or
+    reconnect events - 2026-07-31 14-42-35, 2026-08-02 22-07-32 and 2026-08-07
+    23-23-27, at which 270, 287 and 344 of the 531 recorded entities went
+    unavailable together.
 
     THE HEALTHY PATH IS UNCHANGED AND MUST STAY THAT WAY - 104 of roughly 133
-    real CT visits in the last 7 days went dark at exactly 4-00, and two were
-    watched firing on the dot on 2026-08-09 at 23-06-08 and 23-12-51 local.
+    real CT visits in the last 7 days went dark at exactly 4-00 measured from
+    the PIR off edge, and two were watched firing on the dot on 2026-08-09 at
+    23-06-08 and 23-12-51 local.
 
     ACCEPTED RESIDUAL, put to Keith on 2026-08-09 and reaffirmed by him. With a
     dead P2 this room now goes dark at 4 min and WAVING CANNOT RESCUE IT - the
@@ -529,31 +614,121 @@
     vacancy test was a state condition pinned to the literal off with a 4-min
     for, and that form returns False on an unavailable sensor - so this rule was
     structurally DEAD for the whole of any P2 radio outage and the room stayed
-    lit until somebody pressed the LED. The measured fault is in the OTHER room -
-    binary_sensor.ct_p2_occupancy was unavailable for 27.1 h of the 168 h to
-    2026-08-09 23-00 local (16.1%), in 7 windows, the longest 722 min and 614.9
-    min, and inside today's 10-15 to 20-30 outage the CT's 13-12 visit stayed lit
-    8.1 min and ended only on a manual LED press. binary_sensor.mt_p2_occupancy
-    measured 0.0% unavailable over the same week, so for THIS room the change is
-    insurance rather than a live fix - it ships here because both toilets must be
-    identical (REQ-HOUSE-021/022, standing directive) and because nothing makes
-    this P2 immune to the radio fault the CT's has. The vacancy test is now the
-    same last_changed arithmetic that the 30-min release rule 1786406400001 has
-    always used, at 240 s - unavailable and unknown count as "not moving" and the
-    clock restarts from the moment the sensor died, so a real occupant still gets
-    a full fresh 4 min after a failure rather than an instant kill. The `s is not
-    none` arm fails CLOSED if the entity is missing entirely; without it there is
-    no time reference and the /5 sweep would silently degrade this into a
-    5-minute off-rule. The second state trigger is what keeps it prompt, because
-    the off edge never fires on an off-to-unavailable transition. No `armed` term
-    was carried over from 1786406400001's copy of the template - see the comment
-    at the condition for why it would be dead code here.
+    lit until somebody pressed the LED. The vacancy test is now the same
+    last_changed arithmetic that the 30-min release rule 1786406400001 has
+    always used, at 240 s - unavailable and unknown count as "not moving" and
+    the clock restarts from the moment the sensor died. The `s is not none` arm
+    fails CLOSED if the entity is missing entirely; without it there is no time
+    reference and the /5 sweep would silently degrade this into a 5-minute
+    off-rule. The second state trigger is what keeps it prompt, because the off
+    edge never fires on an off-to-unavailable transition. No `armed` term was
+    carried over from 1786406400001's copy of the template - see the comment at
+    the condition for why it would be dead code here.
+
+    TWO REGIMES ON A DEAD SENSOR, and almost all the time is in the second one.
+    DOC CORRECTION 2026-08-10, no logic changed. The note that used to stand
+    here said a real occupant "still gets a full fresh 4 min after a failure
+    rather than an instant kill" and stopped there. That is true of one regime
+    only.
+    (A) THE SENSOR DIES WHILE THE ROOM IS ALREADY LIT. last_changed restarts at
+    the moment of death, so an occupant does get a full fresh 240 s. This regime
+    is only ever the FIRST 4 MINUTES of an outage.
+    (B) THE SENSOR HAS ALREADY BEEN DEAD LONGER THAN 240 s. The vacancy template
+    is then permanently True, so anything that comes on during the outage is
+    killed by the next /5 tick - 0 to 5 min, with the floor near zero and no
+    grace whatsoever. Measured on the CT twin, whose P2 supplies the only long
+    outages in retained history, this is 98% of outage time - of its 1627.5
+    unavailable-minutes in the 7 days to 2026-08-09 23-00 local only 28.0 (1.7%)
+    sit in regime A, those being the first 4 min of each window.
+    THE PATHS THAT REACH REGIME B WITH LIGHTS COMING ON are a wall-gang restore
+    firing power_on_behaviour on (all five downlight selects read on and stay
+    on, deliberately, so the gangs still work the dumb way),
+    script.power_cycle_mt_downs re-powering both MT gangs after its 5-min cut,
+    and hub-side or Aqara-app on-commands. Note what makes regime B the normal
+    case rather than a corner case - a gang cut is itself what orphans the
+    Thread-routed P2, so at the instant those lights come back the sensor is
+    GUARANTEED stale. That near-instant kill is judged DESIRABLE ghost-cleanup
+    and is consistent with the standing power_on_behaviour-stays-ON decision -
+    relights get cleaned up with an explicit turn_off, never by crippling the
+    wall gangs. The human case is not carried by regime A at all; it is carried
+    by the LED press, which is instant. Proven live on 2026-08-09 in the CT - a
+    press at 13-12-15.122 armed the override at 13-12-15.125, 2.7 ms later. This
+    room's own regime-B instance is 2026-07-31 - the P2 died at 17-21-35 and
+    light.mt_down_3 rejoined the network already lit at 17-26-57, 5.4 min into
+    the outage, exactly the gang-restore shape described above.
+
+    THE REAL TIMINGS, corrected 2026-08-10. The rule fires at t_death plus
+    240.00 s and last_changed restarts at death, so the two clocks compose. A
+    sensor that dies 239.99 s into an off-run, i.e. a breath before the off-edge
+    trigger would have fired, buys the room another full 240 s and the kill
+    lands at 479.99 s - WORST CASE ABOUT 8-00 FROM THE SENSOR'S LAST REPORT, not
+    4-00. On top of that the P2 hold is a hard 60.0 s (of 591 MT on-runs in
+    retained history 289 ended at exactly 60.0 s and the shortest ran 59.07 s),
+    so measured FROM THE OCCUPANT'S LAST ACTUAL MOVEMENT the healthy path is
+    5-00 rather than 4-00 and the dead-sensor worst case is about 9-00. FLAP
+    CAVEAT, and it matters - this radio also produces sub-second unavailable
+    blips, one measured on both toilets' P2s at 531 ms and 556 ms on 2026-08-07
+    at 23-23-27, and every blip restarts last_changed and so adds up to 4 min. A
+    P2 degrading to blips more often than every 4 min would leave this rule
+    permanently unable to fire, which is the exact failure this change exists to
+    close.
+
+    THE SIZE OF THE HOLE, corrected 2026-08-10 - it was overstated here by about
+    130x, and for THIS room it was never this room's hole at all. The measured
+    unavailability is in the OTHER room - binary_sensor.ct_p2_occupancy was
+    unavailable for 27.1 h of the 168 h to 2026-08-09 23-00 local (16.1%), in 8
+    windows, the longest 722 min and 614.9 min. binary_sensor.mt_p2_occupancy
+    measured 0.0% over that same week. Those numbers are right and they stay,
+    but they are SENSOR-RELIABILITY facts and NOT the size of this hole. The
+    exposure this rule can actually act on is P2 dead AND a room light on AND
+    the override idle, and that measures 12.3 MINUTES for the CT over those 7
+    days, both windows LED-only, and 0.0 min for this room - 2.0 min if you
+    widen to all retained history and count the 2026-07-31 mt_down_3 rejoin. The
+    reason is structural and must not be forgotten - during a gang-cut outage
+    the room's downlights are themselves unavailable, so the any-light-on arm is
+    False in 8 of the 12 CT windows in retained history and 2 of this room's 5,
+    and the rule can only ever act on whatever the cut did not reach. KEEP THE
+    CHANGE - it is correct, reload-proof and free, and it ships here because
+    both toilets must be identical (REQ-HOUSE-021/022, standing directive) and
+    because nothing makes this P2 immune - but do not let it be remembered as a
+    fix for 27 hours of failure.
+
+    WHAT THE OUTAGES ACTUALLY SHOW, corrected 2026-08-10. The evidence that used
+    to stand here cited the CT's 2026-08-09 13-12 visit, lit for 8.1 min inside
+    a P2 outage, as the rule being dead. It was not dead, it was STOOD DOWN -
+    the long-visit override was active for the whole of that 8.07 min (LED on
+    13-12-15.122, timer active 13-12-15.125, LED off 13-20-19.458, timer idle
+    13-20-27.465), so condition 1 held and this change would not have shortened
+    it by a second. The same is true of that day's 08-00-41 visit. Of the 12 CT
+    and 5 MT unavailable windows in retained history this change alters exactly
+    three - two CT windows on 2026-08-04 and this room's 2026-07-31 17-21-35
+    window. Every other window is either override-covered or never had a light
+    on at all.
+
+    THE SENSOR DIAGNOSIS WAS WRONG, corrected 2026-08-10. The CT outages used to
+    be read here as a CT-specific radio or battery fault, which made this room's
+    copy look like pure insurance against a fault it might never catch. They are
+    not - the battery reads 100 on every single recovery, and the pattern is the
+    house's known gang-cut-orphans-the-Thread-router mechanism, which this room
+    is equally exposed to and in fact demonstrated on 2026-07-31. 2026-08-04 in
+    the CT - the room's downlights, which ARE the Thread routers its P2 hops
+    through, went unavailable at 07-29-28 and 07-29-40, the P2 died 9 min later
+    at 07-38-26, both ct_down_power gangs read off at 07-51-36, they read on
+    again at 19-29-11 and 19-29-31, and the P2 recovered at 19-40-27, 11 min
+    after them. 2026-08-09 - downlights unavailable 10-07-29, P2 dead 10-15-53
+    to 20-30-48, both gangs on at 20-22-47, P2 recovering 8 min after. Read the
+    gang relays' own timestamps as corroboration and not as the instant of the
+    cut. Three of the CT's 12 windows and three of this room's 5 are not room
+    faults at all but sub-minute HOUSE-WIDE restart or reconnect events -
+    2026-07-31 14-42-35, 2026-08-02 22-07-32 and 2026-08-07 23-23-27, at which
+    270, 287 and 344 of the 531 recorded entities went unavailable together.
 
     THE HEALTHY PATH IS UNCHANGED AND MUST STAY THAT WAY. On the CT twin, whose
     condition changed in exactly the same way, 104 of roughly 133 real visits in
-    the last 7 days went dark at exactly 4-00 and two were watched firing on the
-    dot on 2026-08-09 at 23-06-08 and 23-12-51 local. This room's own 4-min
-    behaviour must be watched for the same regression.
+    the last 7 days went dark at exactly 4-00 measured from the PIR off edge and
+    two were watched firing on the dot on 2026-08-09 at 23-06-08 and 23-12-51
+    local. This room's own 4-min behaviour must be watched for the same
+    regression.
 
     ACCEPTED RESIDUAL, put to Keith on 2026-08-09 and reaffirmed by him. With a
     dead P2 this room now goes dark at 4 min and WAVING CANNOT RESCUE IT - the
@@ -2033,21 +2208,31 @@
     turn off the LED".
 
     STILL DELIBERATELY UNGATED, and this is Keith's decision 3 of 2026-08-07 -
-    it fires with NO override active too. That is not redundancy with the 4-min
-    off-rule (1785902400002): the 4-min rule uses `state: 'off' for:`, which
-    returns False on an unavailable PIR and therefore silently cannot fire in
-    exactly the failure this rule exists for. This rule's arithmetic is
-    last_changed-based and keeps counting through an unavailable sensor.
+    it fires with NO override active too. RATIONALE CORRECTED 2026-08-10, NO
+    LOGIC CHANGED. The reason recorded here used to be that the 4-min off-rule
+    (1785902400002) uses `state: 'off' for:`, which returns False on an
+    unavailable PIR and therefore silently cannot fire in exactly the failure
+    this rule exists for. That was true when it was written and commit b887e79
+    fixed it on 2026-08-09 - the 4-min rule now uses the same last_changed
+    arithmetic as this one and counts unavailable and unknown as vacant. The
+    functional consequence is that with NO override active and a dead PIR the
+    4-min rule kills the room at 4 min, 26 minutes before this rule's quiet
+    clock is up, so this rule's ungated dead-PIR catch-all branch is now
+    UNREACHABLE in practice. It stays ungated anyway, as belt-and-braces behind
+    a rule that can still be reloaded out of its own countdown or have its
+    turn_off swallowed by continue_on_error, and because its real jobs are
+    untouched by any of this - see below.
 
     NOT a tightening of the room's timeout. The MT off-rule is 4 min since
     2026-08-07 (REQ-HOUSE-021, matched to the CT) and is untouched by THIS rule.
-    It reaches lights that no other rule can: (a) an override kept alive by
-    MBR-doorway pollution of the MT P2 - which, since REQ-HOUSE-023 deleted the
-    vacancy cancel, now runs to this rule or to the 45 min cap; (b) the P2
-    reading unavailable, which makes `state: 'off' for:` evaluate False and
-    silently disables the off-rule - measured at 64 min/4 episodes on the MT and
-    905 min/9 episodes (one of 12 h) on the CT over the 7 days to 2026-08-06;
-    (c) a light that comes on in a room the house believes is empty.
+    Its real jobs, the ones it still earns its keep on, are (a) an override kept
+    alive by MBR-doorway pollution of the MT P2 - which, since REQ-HOUSE-023
+    deleted the vacancy cancel, now runs to this rule or to the 45 min cap; and
+    (b) the 45 min hard cap itself. A third job, the P2 reading unavailable and
+    so disabling the off-rule, was RETIRED on 2026-08-10 - b887e79 handed that
+    case back to the 4-min rule, which reaches it 26 minutes sooner. (c) a light
+    that comes on in a room the house believes is empty is likewise now the
+    4-min rule's, unless an override is holding that rule down.
 
     TIMING. The quiet trigger is PIR-clear 29:30, not 30:00, and the off lands at
     about 30:04, so the warning precedes Keith's stated deadline instead of
@@ -2444,21 +2629,30 @@
     turn off the LED".
 
     STILL DELIBERATELY UNGATED, and this is Keith's decision 3 of 2026-08-07 -
-    it fires with NO override active too. That is not redundancy with the 4-min
-    off-rule (1785902400001): the 4-min rule uses `state: 'off' for:`, which
-    returns False on an unavailable PIR and therefore silently cannot fire in
-    exactly the failure this rule exists for. This rule's arithmetic is
-    last_changed-based and keeps counting through an unavailable sensor.
+    it fires with NO override active too. RATIONALE CORRECTED 2026-08-10, NO
+    LOGIC CHANGED. The reason recorded here used to be that the 4-min off-rule
+    (1785902400001) uses `state: 'off' for:`, which returns False on an
+    unavailable PIR and therefore silently cannot fire in exactly the failure
+    this rule exists for. That was true when it was written and commit b887e79
+    fixed it on 2026-08-09 - the 4-min rule now uses the same last_changed
+    arithmetic as this one and counts unavailable and unknown as vacant. The
+    functional consequence is that with NO override active and a dead PIR the
+    4-min rule kills the room at 4 min, 26 minutes before this rule's quiet
+    clock is up, so this rule's ungated dead-PIR catch-all branch is now
+    UNREACHABLE in practice. It stays ungated anyway, as belt-and-braces behind
+    a rule that can still be reloaded out of its own countdown or have its
+    turn_off swallowed by continue_on_error, and because its real jobs are
+    untouched by any of this - see below.
 
     NOT a tightening of the room's timeout. 4 min remains the CT off-rule and
-    is untouched (REQ-CT-002). This only reaches lights that no other rule can:
-    (a) an override kept alive past a plausible visit - which, since
+    is untouched (REQ-CT-002). Its real jobs, the ones it still earns its keep
+    on, are (a) an override kept alive past a plausible visit - which, since
     REQ-HOUSE-023 deleted the vacancy cancel, now runs to this rule or to the
-    45 min cap; (b) the P2 reading unavailable, which makes `state: 'off' for:`
-    evaluate False and silently disables the off-rule - measured at 905 min/9
-    episodes (one of 12 h, from 2026-08-04 07:38:26) on the CT and 64 min/4
-    episodes on the MT over the 7 days to 2026-08-06; (c) a light that comes on
-    in a room the house believes is empty.
+    45 min cap; and (b) the 45 min hard cap itself. A third job, the P2 reading
+    unavailable and so disabling the off-rule, was RETIRED on 2026-08-10 -
+    b887e79 handed that case back to the 4-min rule, which reaches it 26 minutes
+    sooner. (c) a light that comes on in a room the house believes is empty is
+    likewise now the 4-min rule's, unless an override is holding that rule down.
 
     TIMING. The quiet trigger is PIR-clear 29:30, not 30:00, and the off lands at
     about 30:04, so the warning precedes Keith's stated deadline instead of
