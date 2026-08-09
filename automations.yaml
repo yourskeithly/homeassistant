@@ -238,10 +238,60 @@
     core-enforced and reload-proof, and the release rule 1786406400002, which
     warns with three flashes and darkens the room at 30 min of quiet or when the
     cap expires.
+
+    2026-08-09 - UNAVAILABLE NOW COUNTS AS VACANT. Keith, given the evidence
+    below, ruled that an unavailable or unknown P2 must be treated exactly as if
+    it read off, on the same 4-min clock, in BOTH toilets. Until today the
+    vacancy test was a state condition pinned to the literal off with a 4-min
+    for, and that form returns False on an unavailable sensor - so this rule was
+    structurally DEAD for the whole of any P2 radio outage and the room stayed
+    lit until somebody pressed the LED. binary_sensor.ct_p2_occupancy was
+    unavailable for 27.1 h of the 168 h to 2026-08-09 23-00 local (16.1%), in 7
+    windows - 2026-08-04 00-11 (132 min), 02-37 (29.4), 03-20 (14.5), 07-14
+    (6.1), 07-38 (722), then 2026-08-09 08-01 (108.6) and 10-15 (614.9). The MT
+    twin measured 0.0% over the same week, so this is a CT-specific radio fault
+    and not a design fault; the battery reads 100. Inside today's 10-15 to 20-30
+    outage the 13-12 visit stayed lit 8.1 min and ended only on a manual LED
+    press. The vacancy test is now the same last_changed arithmetic that the
+    30-min release rule 1786406400002 has always used, at 240 s - unavailable
+    and unknown count as "not moving" and the clock restarts from the moment the
+    sensor died, so a real occupant still gets a full fresh 4 min after a
+    failure rather than an instant kill. The `s is not none` arm fails CLOSED if
+    the entity is missing entirely; without it there is no time reference and
+    the /5 sweep would silently degrade this into a 5-minute off-rule. The
+    second state trigger is what keeps it prompt, because the off edge never
+    fires on an off-to-unavailable transition. No `armed` term was carried over
+    from 1786406400002's copy of the template - see the comment at the condition
+    for why it would be dead code here.
+
+    THE HEALTHY PATH IS UNCHANGED AND MUST STAY THAT WAY - 104 of roughly 133
+    real CT visits in the last 7 days went dark at exactly 4-00, and two were
+    watched firing on the dot on 2026-08-09 at 23-06-08 and 23-12-51 local.
+
+    ACCEPTED RESIDUAL, put to Keith on 2026-08-09 and reaffirmed by him. With a
+    dead P2 this room now goes dark at 4 min and WAVING CANNOT RESCUE IT - the
+    on-rule 1781709066696 is triggered by the P2 going on, and a dead sensor
+    never does, so the only recovery is the wall plate, which is at arm's reach.
+    Partial mitigation - a room lit by hand during an outage has the LED-press
+    long-visit override armed, and this rule stands down entirely while that
+    override is active. 10-min and 15-min blind timeouts were offered for the
+    dead-sensor case and Keith explicitly chose 4 min flat, i.e. no separate
+    longer grace, so the two paths cannot drift apart.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
     to: 'off'
+    for: 00:04:00
+  # 2026-08-09: PROMPTNESS ON A DEAD SENSOR. The 'off' edge above does NOT fire
+  # on an off->unavailable transition - it is not a transition to 'off' - so
+  # before this trigger existed the only thing that noticed a dead P2 was the
+  # /5 sweep, i.e. 4-9 min instead of 4. Same 4-min `for:`, and the condition
+  # below counts from the same last_changed, so the two edges cannot disagree.
+  - trigger: state
+    entity_id: binary_sensor.ct_p2_occupancy
+    to:
+    - unavailable
+    - unknown
     for: 00:04:00
   - trigger: time_pattern
     minutes: /5
@@ -259,10 +309,21 @@
     - condition: state
       entity_id: light.ct_down_2
       state: 'on'
-  - condition: state
-    entity_id: binary_sensor.ct_p2_occupancy
-    state: 'off'
-    for: 00:04:00
+  # 2026-08-09: "no movement" is time-since-last-change arithmetic, NOT
+  # `state: 'off' for:`. The latter returns False on an unavailable/unknown
+  # sensor - measured 16.1% of the 168 h to 2026-08-09 23:00 on the CT P2 and
+  # 0.0% on the MT's, so this is a live hole in one room and insurance in the
+  # other, and both rooms carry the same fix by standing order. Same
+  # idiom and same fail-closed `s is not none` arm as the 30-min release rule
+  # 1786406400002, at 240 s. No `armed` term is carried over from that rule's
+  # copy - it floats the clock to the override's arm time, and the first
+  # condition above already stands this whole rule down whenever that override
+  # is active, so here it would be dead code.
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.ct_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (as_timestamp(now()) - as_timestamp(s.last_changed, 0)) >= 240 }}
   actions:
   - action: light.turn_off
     continue_on_error: true
@@ -461,10 +522,63 @@
     core-enforced and reload-proof, and the release rule 1786406400001, which
     warns with three flashes and darkens the room at 30 min of quiet or when the
     cap expires.
+
+    2026-08-09 - UNAVAILABLE NOW COUNTS AS VACANT. Keith, given the evidence
+    below, ruled that an unavailable or unknown P2 must be treated exactly as if
+    it read off, on the same 4-min clock, in BOTH toilets. Until today the
+    vacancy test was a state condition pinned to the literal off with a 4-min
+    for, and that form returns False on an unavailable sensor - so this rule was
+    structurally DEAD for the whole of any P2 radio outage and the room stayed
+    lit until somebody pressed the LED. The measured fault is in the OTHER room -
+    binary_sensor.ct_p2_occupancy was unavailable for 27.1 h of the 168 h to
+    2026-08-09 23-00 local (16.1%), in 7 windows, the longest 722 min and 614.9
+    min, and inside today's 10-15 to 20-30 outage the CT's 13-12 visit stayed lit
+    8.1 min and ended only on a manual LED press. binary_sensor.mt_p2_occupancy
+    measured 0.0% unavailable over the same week, so for THIS room the change is
+    insurance rather than a live fix - it ships here because both toilets must be
+    identical (REQ-HOUSE-021/022, standing directive) and because nothing makes
+    this P2 immune to the radio fault the CT's has. The vacancy test is now the
+    same last_changed arithmetic that the 30-min release rule 1786406400001 has
+    always used, at 240 s - unavailable and unknown count as "not moving" and the
+    clock restarts from the moment the sensor died, so a real occupant still gets
+    a full fresh 4 min after a failure rather than an instant kill. The `s is not
+    none` arm fails CLOSED if the entity is missing entirely; without it there is
+    no time reference and the /5 sweep would silently degrade this into a
+    5-minute off-rule. The second state trigger is what keeps it prompt, because
+    the off edge never fires on an off-to-unavailable transition. No `armed` term
+    was carried over from 1786406400001's copy of the template - see the comment
+    at the condition for why it would be dead code here.
+
+    THE HEALTHY PATH IS UNCHANGED AND MUST STAY THAT WAY. On the CT twin, whose
+    condition changed in exactly the same way, 104 of roughly 133 real visits in
+    the last 7 days went dark at exactly 4-00 and two were watched firing on the
+    dot on 2026-08-09 at 23-06-08 and 23-12-51 local. This room's own 4-min
+    behaviour must be watched for the same regression.
+
+    ACCEPTED RESIDUAL, put to Keith on 2026-08-09 and reaffirmed by him. With a
+    dead P2 this room now goes dark at 4 min and WAVING CANNOT RESCUE IT - the
+    on-rule 1781711024405 is triggered by the P2 going on, and a dead sensor
+    never does, so the only recovery is the wall plate, which is at arm's reach.
+    Partial mitigation - a room lit by hand during an outage has the LED-press
+    long-visit override armed, and this rule stands down entirely while that
+    override is active. 10-min and 15-min blind timeouts were offered for the
+    dead-sensor case and Keith explicitly chose 4 min flat, i.e. no separate
+    longer grace, so the two paths cannot drift apart.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
     to: 'off'
+    for: 00:04:00
+  # 2026-08-09: PROMPTNESS ON A DEAD SENSOR. The 'off' edge above does NOT fire
+  # on an off->unavailable transition - it is not a transition to 'off' - so
+  # before this trigger existed the only thing that noticed a dead P2 was the
+  # /5 sweep, i.e. 4-9 min instead of 4. Same 4-min `for:`, and the condition
+  # below counts from the same last_changed, so the two edges cannot disagree.
+  - trigger: state
+    entity_id: binary_sensor.mt_p2_occupancy
+    to:
+    - unavailable
+    - unknown
     for: 00:04:00
   - trigger: time_pattern
     minutes: /5
@@ -485,10 +599,21 @@
     - condition: state
       entity_id: light.mt_down_3
       state: 'on'
-  - condition: state
-    entity_id: binary_sensor.mt_p2_occupancy
-    state: 'off'
-    for: 00:04:00
+  # 2026-08-09: "no movement" is time-since-last-change arithmetic, NOT
+  # `state: 'off' for:`. The latter returns False on an unavailable/unknown
+  # sensor - measured 16.1% of the 168 h to 2026-08-09 23:00 on the CT P2 and
+  # 0.0% on the MT's, so this is a live hole in one room and insurance in the
+  # other, and both rooms carry the same fix by standing order. Same
+  # idiom and same fail-closed `s is not none` arm as the 30-min release rule
+  # 1786406400001, at 240 s. No `armed` term is carried over from that rule's
+  # copy - it floats the clock to the override's arm time, and the first
+  # condition above already stands this whole rule down whenever that override
+  # is active, so here it would be dead code.
+  - condition: template
+    value_template: >-
+      {% set s = states.binary_sensor.mt_p2_occupancy %}
+      {{ s is not none and s.state != 'on'
+         and (as_timestamp(now()) - as_timestamp(s.last_changed, 0)) >= 240 }}
   actions:
   - action: light.turn_off
     continue_on_error: true
