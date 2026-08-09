@@ -30,9 +30,15 @@ retired-automations subtable — deleted automations move there, never silently 
 - **unavailable** — a device that has stopped talking to Home Assistant: flat battery,
   radio dropout, or its wall gang switched off. It is NOT the same as "off" — the house
   knows nothing at all about it. This matters because a rule that waits for a sensor to
-  say "no movement" waits forever on a sensor that says nothing, which is how a toilet
-  can sit lit for hours with no error anywhere (REQ-HOUSE-024). Since 2026-08-09 both
-  toilets are meant to count a silent motion sensor as an empty room.
+  say "no movement" waits forever on a sensor that says nothing (REQ-HOUSE-024). Since
+  2026-08-09 both toilets count a silent motion sensor as an empty room. *(A note on
+  scale: this was originally written up as hours of lit-but-empty toilet. Re-measured, the
+  real exposure over the week was about twelve minutes — the change is worth having, but it
+  is insurance, not a rescue. See REQ-HOUSE-024.)*
+- **hold (of a motion sensor)** — the fixed time a P2 keeps reporting "movement" after the
+  last movement it saw, before it flips to "no movement". Both toilet P2s measure a hard
+  **60 seconds**. It matters because every "4-minute" toilet timeout is really 4 minutes
+  *plus* that 60 seconds from your own last movement — five minutes in practice.
 - **context-less change** — a light going on or off with no Home Assistant command
   behind it: a wall press, the Aqara hub, or the device doing it by itself. HA can
   tell these apart from its own actions (with two caveats — see REQ-HOUSE-012 and
@@ -2809,9 +2815,18 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   2. ~~**Does the catch-all fire THROUGH an active hold and an active override?**~~
      **ANSWERED by Keith himself, twice.** It fires through a hold (2026-08-06), and on
      2026-08-07 he confirmed it stays **ungated** — firing with no override active at all
-     (his decision 3). The reason it must stay ungated is that the 4-minute rule uses
+     (his decision 3). The reason given at the time was that the 4-minute rule used
      `state: 'off' for:`, which returns False on an `unavailable` PIR and therefore
      *silently cannot fire* in exactly the failure this rule exists for.
+     **THAT REASON IS NO LONGER TRUE, from 2026-08-09 (`b887e79`, REQ-HOUSE-024).** Both
+     4-minute rules now count with `last_changed` arithmetic and fire on a dead sensor, so
+     with the override idle this rule's dead-PIR branch is **unreachable** — the 4-minute
+     rule darkens the room long before 30 minutes of quiet accrue. The decision to stay
+     ungated still stands on its *other* grounds (a light on in a room the house believes
+     empty; an override running its course), and Keith has not been asked to revisit it. Both
+     release rules' `description:` blocks asserted the withdrawn reason **twice each**; all
+     four occurrences were corrected in config by `91b2c57` on 2026-08-10, descriptions only,
+     no logic changed.
   3. ~~**What flashes, and what is a flash?**~~ **ANSWERED: a brightness DIP** (to
      `brightness_pct: 1`, which maps to Matter level 3, not 0) on whichever downlights are
      lit — 3 × (dip, 600 ms, restore, 800 ms). Nothing in this house supports `flash:` or
@@ -3180,17 +3195,23 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      was doing more good than harm in that room when it was deleted. He chose simplicity
      over that margin.
   3. **The 30-minute warn-and-kill stays UNGATED** — it fires with no override active at
-     all. **Reason:** the four-minute rule tests `state: 'off' for:`, which returns False on
-     an `unavailable` motion sensor and therefore *silently cannot fire* in exactly the
-     failure the catch-all exists for. **Cost:** frequency — see the open questions; this is
-     roughly 20 flash-and-kill events a week across the two toilets.
-     **THE STATED REASON IS BEING FIXED AT SOURCE, 2026-08-09 → REQ-HOUSE-024.** Keith ruled
-     that both four-minute rules must treat an `unavailable` sensor as vacant, so that hole
-     is closing and the catch-all's exposure window there shrinks from ~30 min to 4 min. The
-     decision to leave the catch-all ungated still stands — it also covers a room lit while
-     the house believes it empty, and an override running its course — but a reader must not
-     take "the four-minute rule cannot fire on a dead sensor" as a current fact once
-     REQ-HOUSE-024 ships.
+     all. **Reason given at the time:** the four-minute rule tested `state: 'off' for:`,
+     which returns False on an `unavailable` motion sensor and therefore *silently cannot
+     fire* in exactly the failure the catch-all exists for. **Cost:** frequency — see the
+     open questions; this is roughly 20 flash-and-kill events a week across the two toilets.
+     **THAT REASON IS NOW FALSE — REQ-HOUSE-024 shipped 2026-08-09 (`b887e79`).** Both
+     four-minute rules now treat an `unavailable` sensor as vacant, so the hole is closed and
+     **the catch-all's dead-PIR branch is unreachable whenever the override is idle** — the
+     four-minute rule gets there first. It is reachable only while an override is active, and
+     there it is the 30-minute quiet path or the 45-minute cap doing the work, not the
+     dead-PIR argument. **The decision to leave the catch-all ungated still stands on its
+     other grounds** — a room lit while the house believes it empty, and an override running
+     its course — and Keith has not been asked to revisit it. But **no reader may take "the
+     four-minute rule cannot fire on a dead sensor" as a current fact.** The two release
+     rules' `description:` blocks said it in two places each; all four were corrected in
+     config by `91b2c57` on 2026-08-10 (descriptions only, no logic changed), which also
+     records that the four-minute rule now reaches the dead-sensor case **26 minutes sooner**
+     than the catch-all does.
   4. **A cap expiry gets the same flash and 30-second grace as a quiet timeout**, never a
      silent fallback to the four-minute rule.
   5. **Home Assistant KEEPS turning the LED on during short visits.** He was shown that this
@@ -3410,17 +3431,32 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
 ---
 
-### REQ-HOUSE-024 — A motion sensor that has stopped reporting counts as an empty room, on the same 4-minute clock (both toilets) — [STATED 2026-08-09; NOT YET BUILT at the time of writing]
+### REQ-HOUSE-024 — A motion sensor that has stopped reporting counts as an empty room, on the same 4-minute clock (both toilets)
 
 - **Stated:** 2026-08-09, Keith, verbatim and in full: *"make unavailable count as vacant
   in both toilets"*. Said after being shown the evidence below and after being given three
   options; the option he picked is recorded under Why, decision 1.
 - **Behaviour:** When a toilet's motion sensor stops reporting altogether, the house
-  treats that room as empty instead of freezing: the lights still go out four minutes
-  after the last movement, exactly as if the sensor had simply said "nobody here". A
-  sensor that has gone silent is never read as somebody being present.
+  treats that room as empty instead of freezing: the lights still go out about four minutes
+  later, exactly as if the sensor had simply said "nobody here". A sensor that has gone
+  silent is never read as somebody being present.
+  **The four minutes are counted from the moment the sensor went silent, not from your last
+  movement** — so in the worst case a room can stay lit for about eight minutes after the
+  sensor dies, and about nine minutes after the last real movement in it. That is deliberate
+  and Keith has agreed it. On a healthy sensor the wait from your last movement is **five
+  minutes**, not four — four minutes of rule plus the sensor's own one-minute hold.
+  **A limit of that grace, measured and recorded 2026-08-10 rather than assumed:** the
+  "a real occupant gets a fresh four minutes after a failure" promise only holds for the
+  first four minutes of an outage. Once the sensor has been silent for longer than four
+  minutes the room is permanently judged empty, so **anything that comes on after that is
+  switched off by the next five-minute sweep, with a grace approaching zero**. Over the CT's
+  1627.5 unavailable-minutes in the week to 2026-08-09 that "fresh four minutes" regime
+  covered **28.0 minutes — 1.7% of outage time**. In practice this is desirable: what comes
+  on during an outage is usually a ghost relight (a downlight rejoining the network already
+  lit), and a person who lights the room by hand is protected by the long-visit override,
+  which arms about 3 ms after the press.
   In implementation terms this means both 4-minute off-rules — MT `1785902400002` and
-  CT `1785902400001` — must treat `unavailable` and `unknown` on
+  CT `1785902400001` — treat `unavailable` and `unknown` on
   `binary_sensor.mt_p2_occupancy` / `binary_sensor.ct_p2_occupancy` identically to `off`,
   on the same `00:04:00` clock, with no separate longer "blind" timeout.
   **What must NOT happen:**
@@ -3445,27 +3481,94 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     must still diff IDENTICAL afterwards.
   - **No mode gate, no gang cut, no `power_on_behaviour` change** (REQ-HOUSE-010,
     REQ-HOUSE-014) — unchanged from every other toilet rule.
-- **The problem that prompted it — measured live 2026-08-09 ~23:00 local, not inferred:**
-  1. **The rule is structurally dead during an outage, and silently so.** Both off-rules
-     gate on `condition: state ... state: 'off' for: '00:04:00'`. That condition evaluates
+- **The problem that prompted it — CORRECTED 2026-08-10 after the original evidence was
+  re-measured against the recorder, then corrected a second time the same day when the first
+  correction over-swung. Every point below was rewritten; what was withdrawn is spelled out
+  so nobody re-derives it.** The requirement itself is unchanged and still worth having — it
+  is free, reload-proof and closes a genuine hole — but it must not be remembered as a fix
+  for 27 hours of failure, nor dismissed as a change that never mattered.
+  1. **The rule was structurally dead during an outage, and silently so.** Both off-rules
+     gated on `condition: state ... state: 'off' for: '00:04:00'`. That condition evaluates
      **False** on an `unavailable` sensor — not "unknown", not "wait", but False — so for
-     the whole duration of any sensor outage the room simply has no 4-minute rule. Nothing
-     logs an error; the lights just stay on.
-  2. **The outages are not hypothetical, and they are one room's.**
+     the whole duration of any sensor outage the room simply had no 4-minute rule. Nothing
+     logged an error; the lights just stayed on. **This point stands and is the reason the
+     change shipped.**
+  2. **The sensor outages are real and they are one room's — but this is a
+     SENSOR-RELIABILITY fact, not the size of this hole.**
      `binary_sensor.ct_p2_occupancy` was unavailable for **27.1 h of the 168 h to
-     2026-08-09 23:00 local — 16.1% of the week**, in 7 windows: 2026-08-04 00:11
-     (132 min), 02:37 (29.4 min), 03:20 (14.5 min), 07:14 (6.1 min), 07:38 (**722 min**);
-     2026-08-09 08:01 (108.6 min), 10:15 (**614.9 min**). `binary_sensor.mt_p2_occupancy`
-     was **0.0%** unavailable over the same week. So this is a **common-toilet radio
-     fault** (its battery reads 100), not a rule fault — but the rule has no defence
-     against it, and that is what is being fixed.
-  3. **Observed consequence.** During today's 10:15–20:30 CT outage the 13:12 visit stayed
-     lit **8.1 minutes** and ended only on a manual LED press.
-  4. **The exposure was bounded, but at 30 minutes, not 4.** The catch-all
-     `1786406400002` already does the right thing — `last_changed` arithmetic, unavailable
-     treated as not-moving, fail-closed arm (`automations.yaml:2366`, and REQ-HOUSE-023
-     decision 3 exists precisely because of this hole). This requirement shortens the
-     worst case from ~30 min to 4 min.
+     2026-08-09 23:00 local — 16.146% of the week** (re-measured 2026-08-10 from the
+     recorder; the figure reproduces exactly), in 8 windows: 2026-08-04 00:11 (132.0 min),
+     02:37 (29.4), 03:20 (14.5), 07:14 (6.1), 07:38 (**722.0**); 2026-08-07 23:23
+     (0.53 **seconds**); 2026-08-09 08:01 (108.6), 10:15 (**614.9**).
+     `binary_sensor.mt_p2_occupancy` measured **0.0% to one decimal place** over the same
+     week — **not zero**: it had one 0.556-second window at the 2026-08-07 23:23 house-wide
+     restart. Harmless (far under 240 s, it can never fire the rule), but the register
+     should not say 0.0% flatly.
+  3. **THE ACTUAL SIZE OF THE HOLE IS 12.3 MINUTES, NOT 27 HOURS — the original headline
+     overstated it by roughly 130×, and the correction is Keith's own.** The condition that
+     matters is not "sensor dead"; it is **sensor dead AND a light in that room actually on
+     AND the long-visit override idle**. Replayed over the same 7-day window that gives
+     16.1%, that intersection is **12.3 minutes, all of it in the common toilet, in exactly
+     two windows** — 2026-08-04 **07:14:50–07:21:00** and **07:45:30–07:51:40**, both with
+     `light.ct_led` as the only lit fixture. The master toilet's exposure is **0.0 minutes
+     over that week — but 2.0 minutes over all retained history** (2026-07-31
+     17:26:58–17:28:56, when `light.mt_down_3` rejoined the network **already lit** while the
+     master's P2 was dead). **Always state the window with this figure; never record a flat
+     zero for the master.** Narrowing further to the sub-window in which the widened rule
+     could actually have commanded an off (dead for ≥ 240 s as well) leaves **8.3 minutes**.
+     **Why the gap is so large, and this reason belongs in the entry:** during a gang-cut
+     outage the downlights are themselves `unavailable`, so the "is any light in this room
+     on?" arm is False in **8 of the 12 recorded windows** and the rule could only ever have
+     acted on the LED. On 2026-08-09, for instance, `light.ct_down_1` and `light.ct_down_2`
+     read `unavailable` for the whole 10:15–20:30 outage.
+  4. **WITHDRAWN — the motivating example does not support the requirement.** This entry
+     originally read: *"During today's 10:15–20:30 CT outage the 13:12 visit stayed lit
+     8.1 minutes and ended only on a manual LED press."* Both halves are true; the inference
+     is not. **The long-visit override was active for that entire 8.07 minutes** —
+     `light.ct_led` on 13:12:15.122, `timer.ct_shower_hold` `active` 13:12:15.125,
+     `light.ct_led` off 13:20:19.458 (verified in the recorder 2026-08-10). The off-rule's
+     **first** condition stands the whole rule down while that timer is active, so this
+     change would not have shortened that visit by one second. The 08:00:41 case on the same
+     day is the same shape. **That is the whole of the withdrawal: the two 2026-08-09 CT
+     visits cited as the motivating evidence were override-covered.** A stronger version of
+     this correction — "there is not one instance in retained history where the change alters
+     the outcome" — was drafted on 2026-08-10 and is **also wrong**; it contradicts the
+     12.3 minutes of exposure in point 3. See point 5.
+  5. **Where the change DOES alter the outcome — two confirmed instances, both in the common
+     toilet on 2026-08-04, and one further window worth knowing about.** Replayed against the
+     shipped rule:
+     - **07:14:50 window — confirmed.** `light.ct_led` was on from 07:12:36; the P2 died
+       07:14:49.246. The new trigger leg fires at **07:18:49** with the LED lit and no
+       override in existence. The LED actually stayed on until **07:24:55** — the change
+       saves **6.1 minutes**.
+     - **07:45:30 window — confirmed.** The P2 had been dead since 07:38:27 when
+       `light.ct_led` came on at 07:45:26, so the vacancy template was already True and the
+       **`/5` sweep takes it at 07:50:00**. It actually stayed lit to **07:51:36**, and even
+       then only because the wall gangs were cut. The change saves **~1.6 minutes** — and
+       this is the case that shows the sweep, not the trigger leg, doing the work.
+     - **MT 2026-07-31 17:26:58 — the master's only exposure window, and it is the
+       ghost-relight path.** `light.mt_down_3` rejoined the network **already lit** at
+       17:26:57.704, 5.4 min into a dead-P2 window, and burned for **85 minutes** until
+       18:52:04. This is the shape of failure the change exists for. **But a strict replay
+       says the change would probably NOT have altered this particular outcome**: the trigger
+       leg fires at 17:25:35, ninety seconds before the light comes on, the P2 recovers at
+       17:28:55, and no `/5` tick falls between 17:26:57 and 17:28:55 — so no trigger lands
+       inside the 2.0-minute window. (The master was also on a 15-minute clock then, not 4,
+       so the replay is approximate.) **Recorded as a disagreement rather than smoothed
+       over:** it was relayed as a third altered outcome; the timestamps are exactly as
+       relayed, but the trigger arithmetic does not support the conclusion. It remains a real
+       exposure window and a real illustration of the ghost-relight path.
+  6. **What the change is actually worth, stated plainly.** It converts a rule that was
+     *structurally incapable* of firing during a sensor outage into one that can, and it
+     costs nothing. On the record to date it would have saved about **7.7 minutes of a lit
+     empty toilet across a week**, in two incidents, and it is insurance against a worse
+     outage than any yet recorded. It is **not** a 27-hour fix and must never be quoted as
+     one — but neither is it a no-op.
+  7. **The prior bound was 30 minutes, and that part is unchanged.** The catch-all
+     `1786406400002` already did the right thing — `last_changed` arithmetic, unavailable
+     treated as not-moving, fail-closed arm. This requirement shortens the theoretical worst
+     case from ~30 min to 4 min. See the contradiction it creates for REQ-HOUSE-020 /
+     REQ-HOUSE-023 under **Consequences for other entries**, below.
 - **Why / trade-offs — the sharp edge was put to Keith BEFORE he chose, and he chose the
   tighter number anyway. This paragraph is the reason this entry exists:**
   1. **He picked "4 minutes flat" from three options.** Offered (a) 10 min blind / 4 min
@@ -3479,110 +3582,264 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      residual already recorded on the catch-all ("with a dead PIR a genuinely occupied
      toilet goes dark at 30 min and waving cannot rescue it — only the wall plate, which
      is at arm's reach"), now moved from 30 minutes to 4.
-  3. **The partial mitigation, and its exact limit.** A room lit **by hand** during an
-     outage has the long-visit override armed by that very press (REQ-HOUSE-023: a hand
-     LED-on lights the room even at high lux and arms the 45-minute override), and the
-     off-rule stands down entirely while it is active. So the real exposure is narrower
-     than "every visit during an outage": it is **a sensor dying mid-visit in a room that
-     was lit by motion**, plus the first press of any visit that begins during an outage.
-  4. **The baseline that must not regress.** 104 of ~133 real CT visits in the 7 days to
-     2026-08-09 went dark at exactly 4:00, and two fired on the dot tonight at 23:06:08
-     and 23:12:51 local. The change must be invisible on the healthy path.
-  5. **This narrows, but does not retire, REQ-HOUSE-023 decision 3.** The ungated
-     30-minute catch-all was justified partly by this exact hole. Once this ships the
-     catch-all is no longer the *only* thing standing between a dead sensor and a
-     permanently lit room — but it keeps its other jobs (a room lit while the house
-     believes it empty, a long-visit override running its course, any case where the
-     off-rule's own conditions cannot be met). It is not a candidate for deletion.
-  6. **This does not fix the sensor.** A 16.1%-unavailable motion sensor is a hardware or
-     radio problem; this requirement only stops that fault silently disabling a lighting
-     rule. See open question 3.
+  3. **The partial mitigation, and its exact limit — and this is why the measured exposure
+     is minutes rather than hours.** A room lit **by hand** during an outage has the
+     long-visit override armed by that very press (REQ-HOUSE-023: a hand LED-on lights the
+     room even at high lux and arms the 45-minute override), and the off-rule stands down
+     entirely while it is active. Since REQ-HOUSE-019 shipped on 2026-08-06, essentially
+     every hand-lit toilet visit is override-protected, so the real exposure is **a sensor
+     dying mid-visit in a room that was lit by motion** — and nothing else. Both of the two
+     measured exposure windows (point 3 above) predate the override's existence.
+  4. **The baseline that must not regress — re-measured 2026-08-10.** Over the 7 days to
+     2026-08-09 23:00, **99 CT and 25 MT** motion-off edges were followed by a lights-off at
+     240–241 s (a conservative count: it includes edges over already-dark rooms, so the
+     denominator is inflated; the originally recorded 104/133 and the post-hoc 101/104 are
+     the same phenomenon counted differently). Two CT runs fired on the dot on 2026-08-09 at
+     23:06:08 and 23:12:51 local, immediately before the change. The change must be
+     invisible on the healthy path — see T2, which it passes.
+  5. **This narrows REQ-HOUSE-023 decision 3 further than originally written — it makes one
+     of that decision's two stated reasons FALSE.** See **Consequences for other entries**
+     below. The catch-all is still not a candidate for deletion; its *other* jobs survive.
+  6. **This does not fix the sensor.** A 16.1%-unavailable motion sensor is a wiring, radio
+     or hardware problem; this requirement only stops that fault silently disabling a
+     lighting rule. See open question 3, which was re-pointed on 2026-08-10.
+- **Consequences for other entries — recorded 2026-08-10, because two live rule
+  descriptions and two register entries now assert something that is no longer true:**
+  1. **Both release/catch-all rules (`1786406400001` / `1786406400002`) carried a rationale
+     for staying UNGATED that is now false — CORRECTED IN CONFIG by `91b2c57`, 2026-08-10.**
+     They said, of the 4-minute off-rule, that it *"uses `state: 'off' for:`, which returns
+     False on an unavailable PIR and therefore silently cannot fire in exactly the failure
+     this rule exists for."* Since `b887e79` that sentence describes a rule that no longer
+     exists. **The sentence appeared TWICE in each rule** — once in the "still deliberately
+     ungated" paragraph and again in the "NOT a tightening" paragraph's `(b)` clause — so
+     four occurrences in all, and `91b2c57` fixed all four. The same claim appears in this
+     register at REQ-HOUSE-020 open question 2 and REQ-HOUSE-023 decision 3, and both have
+     been annotated.
+  2. **The release rules' dead-PIR branch is now unreachable in the case it was written
+     for.** With the override **idle**, a dead sensor and a lit room, the 4-minute rule now
+     darkens the room at 4 minutes, so the release rule can never reach 30 minutes of quiet
+     in that state. It is reachable only while the override is **active** — and there it is
+     the 30-minute quiet path or the 45-minute cap doing the work, not the dead-PIR
+     argument. The catch-all's surviving jobs are (a) a light on in a room the house
+     believes empty, (b) an override running its course, (c) any state the off-rule's own
+     conditions cannot reach.
+  3. **The config-side correction LANDED as `91b2c57` (2026-08-10 00:35:58 +0800),
+     descriptions only.** Seven false statements were fixed across the two off-rules and the
+     two release rules; **zero logic changed**, proven by a structural diff with descriptions
+     stripped, and the twin diff is IDENTICAL before and after. This register and the YAML now
+     tell the same story: the withdrawn motivating example, the 12.3-minute exposure, the
+     1.7% "fresh 4 min" regime, the 5:00 / ~9:00 timings, the gang-cut diagnosis, and the
+     unreachable dead-PIR branch all appear in both. `91b2c57` also deleted a stale CT-only
+     sentence claiming `continue_on_error` was "deliberately still NOT set" on the off-rule's
+     `turn_off` — it has been set since `28e02e8`, and the MT twin never carried the sentence,
+     so it was a twin asymmetry as well as a falsehood.
+- **Delivered by — BUILT and live. Commit `b887e79` (2026-08-09 23:24:44 +0800), branch
+  `req-house-021-022-toilet-consistency`; prose corrected in `91b2c57` (2026-08-10 00:35:58,
+  descriptions only, no logic changed).** Both rules verified enabled and loaded on the live
+  box on 2026-08-10; both have fired since the change.
+
+  | id | alias (current) | role |
+  |---|---|---|
+  | `1785902400001` | CT - Lights off after no motion 4 min | the common toilet's 4-minute off-rule. Vacancy is now `last_changed` arithmetic at 240 s (`s is not none and s.state != 'on' and now() − last_changed ≥ 240`), so `unavailable`/`unknown` count as "not moving"; a second state trigger `to: [unavailable, unknown] for: 00:04:00` was added for promptness. Everything else byte-identical — the `timer.ct_shower_hold` stand-down stays the FIRST condition, the any-light-on `or` stays, the `/5` sweep stays |
+  | `1785902400002` | MT - Lights off after no motion 4 min | the same, mirrored on `binary_sensor.mt_p2_occupancy` and the master's three downlights. Structural diff against the CT rule verified IDENTICAL on 2026-08-10 modulo the `ct_`/`mt_` prefix and `light.mt_down_3` (T6) |
+
+  **Design points that were recorded as risks before the build and are now settled facts:**
+  the trigger-side leg WAS added, so the design intent is 4:00 rather than the `/5` sweep's
+  4:00–9:00 — but see open question 1, which stays open because that leg has never actually
+  fired. No `armed` term was carried over from the release rules' copy of the template; it
+  would float the clock to the override's arm time, and the first condition already stands
+  the rule down whenever that override is active, so it would be dead code.
 - **Delivered by: NOTHING YET at the time of writing.** An ha-developer pass was in flight
   on branch `req-house-021-022-toilet-consistency` when this entry was written, and the
   implementing commit did not yet exist. The table below is the **agreed touch points**,
-  not delivered ones; it will be re-written, with the commit hashes, in the Sync pass.
-
-  | id | alias (current) | change (AGREED — not verified as built as of 2026-08-09) |
-  |---|---|---|
-  | `1785902400001` | CT - Lights off after no motion 4 min | vacancy test to accept `unavailable`/`unknown` as `off` on the same 4-minute clock; fail-closed if the entity is missing |
-  | `1785902400002` | MT - Lights off after no motion 4 min | the same, mirrored — identical or it does not ship (REQ-HOUSE-022) |
-
-  **A trigger-side point the implementation must not miss, recorded here because it
-  decides whether Keith's "4 minutes" is actually 4 minutes:** the existing state trigger
-  is `to: 'off' for: '00:04:00'`, and **that edge never fires on a sensor that has died**.
-  If only the *condition* is widened, the off is delivered by the `/5` time-pattern sweep
-  instead, i.e. anywhere from 4:00 to ~9:00 after the last movement. Either a trigger leg
-  for the unavailable edge is added, or the sweep lag is accepted and recorded — see open
-  question 1.
-- **Acceptance tests — written 2026-08-09 for ha-tester, both rooms, every one of them:**
+- **Acceptance tests — written 2026-08-09 for ha-tester, both rooms; results recorded
+  2026-08-10 against every one of them. Summary: T2, T3, T4, T6, T7, T8 and T9(b) PASS;
+  T1 and T9(a) UNTESTED-live; T5 FAILS on a pre-existing defect this suite caught.**
   - **T1 — it fires where it previously could not.** Room lit by motion, override idle,
-    sensor `unavailable`: every light in that room must be off, and the timing measured
-    from the sensor's last movement report. Record the actual latency — this is also the
-    measurement that settles open question 1.
-  - **T2 — the healthy path does not regress.** Two consecutive ordinary short visits per
-    room must still go dark at 4:00 (the 23:06:08 / 23:12:51 precision is the bar), and
-    the 7-day "104 of ~133 at exactly 4:00" figure must not fall after a week.
-  - **T3 — the long-visit override still wins, especially with a dead sensor.** Arm the
-    override by hand, then take the sensor `unavailable`: the room must stay lit to the
-    45-minute cap or to a hand release, and must NOT go dark at 4 minutes. If this test
-    fails, the change is worse than the bug it fixes.
-  - **T4 — a silent sensor is never presence.** With the sensor `unavailable`, confirm the
-    on-rule does not light the room, and that the relight and dark-cancel rules are
-    unmoved.
-  - **T5 — recovery is clean.** Drive `on → unavailable → off → on`: neither the death
-    edge nor the recovery edge may produce a spurious immediate off or on, and normal
-    4-minute behaviour must resume. (Note the recorded recovery race: occupancy recovers
-    0.0002–0.003 s before illuminance — REQ-MT-001's third "dark" arm covers it.)
-  - **T6 — the two rooms are still identical.** The standing REQ-HOUSE-022 test: a
-    normalised structural diff of the two off-rules (`mt_`→`ct_`, master's third downlight
-    removed, descriptions stripped) must report IDENTICAL.
-  - **T7 — no double kill.** With the sensor dead and the 4-minute rule now doing the
-    darkening, the catch-all must not then flash and kill an already-dark room, and its
-    own arithmetic path must be unchanged.
-  - **T8 — fail closed on a missing entity.** With no time reference available (entity
-    absent, or `unknown` immediately after a restart), the rule must not command an
-    immediate off on the next `/5` tick. A lit room must always get its full 4 minutes.
+    sensor `unavailable`: every light in that room must be off. → **UNTESTED-live.** No
+    sensor outage has occurred since the change shipped; the CT P2 has been healthy
+    continuously since 2026-08-09 20:30:48. Nothing to observe, and nothing was forced. This
+    is the same gap that keeps open question 1 open.
+  - **T2 — the healthy path does not regress.** Ordinary short visits must still go dark at
+    4:00. → **PASS, proven twice post-change.** Two CT runs after the reload measured
+    **240.004 s and 240.003 s** automation-side. Independently re-measured 2026-08-10 from
+    the recorder wall-clock (sensor `off` edge → first light `off` row, which includes the
+    Matter command and device report): **240.357 s and 240.456 s** post-change, against
+    240.179 s and 240.355 s on the two immediately-preceding pre-change runs. Baseline
+    context: 99 CT and 25 MT off-edges landed in 240–241 s over the 7 days to 2026-08-09.
+    No regression.
+  - **T3 — the long-visit override still wins, especially with a dead sensor.** → **PASS,
+    proven live.** With the override active the rule cannot fire even with a light on and
+    the sensor dead well past 240 s — the `timer.*_shower_hold` stand-down is the FIRST
+    condition and short-circuits everything after it. **This is the test that would have
+    condemned the change**, and it is the same mechanism that invalidated the original
+    motivating example (see "The problem that prompted it", point 4).
+  - **T4 — a silent sensor is never presence.** → **PASS, structural.** The on-rules
+    (`1781709066696` / `1781711024405`) are untouched by `b887e79`; their trigger is the P2
+    going `on`, which a dead sensor never does. But see the **open defect** below — the
+    *recovery* edge is a different matter, and it is not clean.
+  - **T5 — recovery is clean.** Drive `on → unavailable → off → on`: neither the death edge
+    nor the recovery edge may produce a spurious immediate off or on. → **FAIL, on a
+    PRE-EXISTING defect that this suite caught.** Not introduced by `b887e79` (the on-rules
+    are untouched) and **not fixed**. See the open defect below.
+  - **T6 — the two rooms are still identical.** → **PASS.** Normalised structural diff of
+    `1785902400001` against `1785902400002` (descriptions, aliases and ids stripped,
+    `ct_`↔`mt_` normalised) reports **IDENTICAL** apart from the master's third downlight
+    `light.mt_down_3`, which is the sanctioned exception. Re-verified independently
+    2026-08-10.
+  - **T7 — no double kill.** → **PASS.** The catch-all's own arithmetic path is unchanged by
+    `b887e79`, and it cannot flash an already-dark room — its `choose` falls through to the
+    default when nothing is lit.
+  - **T8 — fail closed on a missing entity.** → **PASS.** The `s is not none` arm
+    short-circuits before the arithmetic, so a missing entity yields False. The
+    `as_timestamp(s.last_changed, 0)` default would evaluate `now() − 0 ≥ 240` — instantly
+    True — **if it were ever reached**, but it cannot be: every *present* state object
+    carries a real `last_changed`, and a live sweep on 2026-08-10 found **0 of 519 entities**
+    able to produce it. Additionally proven by a real case: a lit room got its full 4 minutes
+    across a restart.
   - **T9 — the accepted residual behaves as described, and the escape hatch works.**
-    During a simulated outage, confirm that (a) a motion-lit room does go dark at 4 min
-    and waving does not bring it back, and (b) a hand LED press DOES relight it and arms
-    the override, so the wall plate is a real escape hatch and not a theoretical one.
-    This is the test that decides whether Keith's accepted trade-off is livable.
-- **Status:** **Active** — stated and agreed 2026-08-09, with the trade-off explicitly
-  accepted. **NOT YET BUILT as at 2026-08-09 23:00 local**; the implementing commit is in
-  flight and this entry, plus the traceability rows for `1785902400001` / `1785902400002`,
-  will be completed in the Sync pass that follows it.
+    → **(a) UNTESTED-live** — no outage occurred in the window, so "a motion-lit room goes
+    dark at 4 min and waving does not bring it back" has not been observed.
+    **(b) PASS, from a real outage** — during the 2026-08-09 outages two hand LED presses
+    relit the common toilet and armed the override (13:12:15.122 and 20:22:48.015, each
+    followed within 3 ms by `timer.ct_shower_hold` → `active`). The wall plate is a real
+    escape hatch, not a theoretical one.
+- **OPEN DEFECT found by this test suite, NOT introduced by this change and NOT yet fixed —
+  a recovering motion sensor lights an empty toilet:** on **2026-08-04 19:40:27.914**
+  `binary_sensor.ct_p2_occupancy` went `unavailable → on`, the on-rule `1781709066696` fired
+  **4 ms later** (19:40:27.918) and put all three common-toilet lights on (LED 19:40:28.082,
+  Down 1 19:40:29.178, Down 2 19:40:29.255) — into a room nobody was in. The P2 dropped back
+  to `off` **14.0 s later**, the **shortest of 403 recorded CT on-runs against a median of
+  60.0 s**, i.e. a recovery artefact rather than a person. The room then burned until
+  19:44:42, 4 min 14 s in total; the 4-minute rule cleaned it up, so the cost is a short
+  spurious burn and not a stuck light. **2 of the 12 recorded CT recoveries land on `on`**
+  (2026-08-04 19:40:27 and 2026-08-09 20:30:48). The candidate fix — a `from: 'off'` guard on
+  the on-rules' state trigger, so a recovery out of `unavailable` cannot count as motion — is
+  **unbuilt and unapproved**; **Keith has not yet been asked whether to fix it.** It would
+  apply to `1781709066696` and `1781711024405`, both rooms or neither (REQ-HOUSE-022).
+- **Status:** **Active** — stated and agreed 2026-08-09, **BUILT and live 2026-08-09
+  23:24:44 (`b887e79`)**, prose corrected in config by `91b2c57` (2026-08-10), both rules
+  verified enabled on 2026-08-10. The motivating evidence in this entry was **corrected twice
+  on 2026-08-10** (see "The problem that prompted it"); the requirement itself was not
+  changed and remains as Keith stated it.
 - **Open questions:**
-  1. **Is the off delivered at 4:00, or on the next `/5` sweep (up to ~9:00)?** Depends on
-     whether the implementation adds a trigger leg for the unavailable edge or widens the
-     condition only. Close-out: the Sync pass reads the shipped YAML and T1's measured
-     latency, and records the answer here as a number — not as an intention.
-  2. **Does the 4-minute clock restart when the sensor dies?** "Treat unavailable exactly
-     as off" reads as *4 minutes from the last movement*, but a `last_changed`-based
-     template naturally restarts at the moment of death — so a room already quiet for
-     2 minutes could wait ~6, and a worst case of ~8. That is the SAFE direction and it
-     matches the catch-all's deliberate "fresh 30 min after a PIR failure" precedent, but
-     it is a divergence from the literal wording and must be recorded rather than
-     discovered later. **This is a design question, not one for this register to answer.**
-     Close-out: the Sync pass states which behaviour shipped; if it restarts, Keith is
-     told the worst case is ~8 minutes, not 4, and confirms that is what he wanted.
-  3. **The CT sensor itself is faulty and this requirement does not fix it** — 16.1% of a
-     week unavailable in one room, 0.0% in the other, battery at 100. Close-out: the cause
-     is diagnosed (Thread routing, re-pair, or hardware) or the sensor is replaced, and
-     the unavailable percentage is re-measured over the 7 days to 2026-08-16.
+  1. **STAYS OPEN — is the off actually delivered by the new trigger, or by the `/5` sweep?**
+     The implementation *did* add the `to: [unavailable, unknown] for: '00:04:00'` trigger
+     leg, so the intent is 4:00. But **that leg has never fired**: no sensor outage has
+     occurred since `b887e79` shipped, and **no other automation in this house uses an
+     `unavailable` trigger**, so there is no precedent anywhere to lean on. List-form `to:`
+     containing `unavailable` was proven to arm and fire with exact `for:` timing on a
+     substitute entity, but **matching on the death transition itself is unproven** — HA's
+     state-trigger machinery treats availability transitions specially, and a leg that looks
+     armed can still be inert. **If the leg is inert the behaviour degrades gracefully**: the
+     `/5` sweep still delivers the off, at 4:00–9:00 after the sensor died (up to 12:59 from
+     the occupant's last movement, per question 2). Degraded, not broken.
+     **Close-out — one measurement settles it.** Pull the battery from a toilet P2 with that
+     room's lights on and the override idle; start a stopwatch the moment HA shows the sensor
+     `unavailable`. An off at ~4:00 means the new trigger works. **An off landing on a
+     clock minute divisible by 5 means the sweep is doing the work** and the trigger is inert.
+     Record the number here.
+  2. **CLOSED YES, 2026-08-10 — the clock DOES restart at the moment of death, and Keith has
+     been told what that means in real minutes.** The shipped template counts from
+     `last_changed`, which updates when the sensor goes `unavailable`, so the rule fires at
+     **t_death + 240.00 s**. A room already quiet for 3:59 when the sensor dies therefore
+     waits a further 4:00 — **worst case 479.99 s ≈ 8:00 from the sensor's last report**.
+     **And from the occupant's last actual movement it is longer still, because the P2 has a
+     hard 60.0-second hold.** Measured over **all retained history (2026-07-30 → 2026-08-10)**:
+     **270 of 403** CT on-runs and 288 of 592 MT on-runs are *exactly* 60.0 s. Over the
+     **7 days to 2026-08-09 23:00** it is **186 of 285** CT runs. (A figure of "268 of 399"
+     was circulated and does **not** reproduce in either window; use 270/403 and always name
+     the window, because the counts grow as the recorder fills.) So the healthy path is
+     **5:00 from the last movement, not 4:00**, and the dead-sensor worst case is **≈ 9:00**.
+     That is the SAFE direction and it matches the catch-all's deliberate "fresh 30 min after
+     a PIR failure" precedent. **Keith has been told this and it is what he wanted.**
+     **Flap caveat, recorded because it compounds:** sub-second `unavailable` blips do occur
+     (0.531 s measured on the CT P2 at 2026-08-07 23:23:27, 0.556 s on the MT's at the same
+     instant), and **each one restarts the clock, adding up to 4 more minutes**. A flapping
+     sensor can therefore hold a room lit indefinitely as far as this rule is concerned —
+     that case is caught only by the 30-minute release rule.
+     *(Unexplained side observation, not a defect: `number.ct_p2_hold_time` reads **30**
+     while the measured hold is 60.0 s. The measurement is what the arithmetic above uses.
+     `number.mt_p2_hold_time` does not exist live at all.)*
+  3. **RE-POINTED 2026-08-10 — the CT sensor's outages look like a WALL-GANG problem, not a
+     device fault. The original entry blamed the device ("battery at 100"); the evidence does
+     not support that.** The mechanism is the known one: the toilet downlight drivers are
+     Thread routers, so cutting a Common Toilet Down Power gang orphans the room's P2 and the
+     motion sensor goes silent. Evidence, all re-verified from the recorder on 2026-08-10:
+     **READ THE TIMESTAMPS IN THE RIGHT ORDER — this is where an earlier draft got the
+     causality backwards.** The **downlights are the Thread routers**, and in both long
+     outages they went `unavailable` **8–9 minutes BEFORE the P2 did** (2026-08-04:
+     `light.ct_down_1` at 07:29:40, P2 at 07:38:27 — 8.8 min; 2026-08-09: downlights at
+     10:07:29, P2 at 10:15:53 — 8.4 min). The **gang relays' own `off` report LAGS**: on
+     2026-08-04 the relays did not report `off` until 07:51:36, **21.9 minutes after** the
+     downlights dropped. So **relay timestamps are corroboration, not the instant of the cut**,
+     and nothing should be inferred from a relay reading "on".
+     - **Two clean onsets, gangs first.** 2026-08-01 both `ct_down_power_*` gangs reported
+       off at 22:45:34 → P2 `unavailable` **15.8 s later**. 2026-08-02 gangs off 09:57:20 →
+       P2 `unavailable` **24.9 s later**. Both re-parented and recovered within ~35 s without
+       the gangs returning.
+     - **The 12-hour burn.** 2026-08-04 P2 dead 07:38:26–19:40:27; downlights dropped
+       07:29:40, relays reported off 07:51:36, real restores **19:29:11 and 19:29:31** — P2
+       recovering **11 min after the gangs returned**. (The `19:38:12` row sometimes quoted as
+       a "second restore" is a **duplicate state row**, an attribute refresh, not a switch
+       event.)
+     - **2026-08-09.** P2 dead 10:15:53–20:30:48; `light.ct_down_power_1` had been off since
+       2026-08-08 20:27:53. Gangs both on 20:22:47, P2 recovering **8 min later**.
+     - **Three of the 12 windows are sub-minute house-wide restart events**, not CT faults —
+       2026-07-31 14:42, 2026-08-02 22:07 and 2026-08-07 23:23 all show both toilets' P2s
+       dying within the same millisecond.
+     **What is settled and what is not.** The mechanism attribution is **confirmed**: the P2
+     is Thread-routed through the downlight drivers, the drivers die first, the P2 follows
+     8–9 minutes later, and it returns 8 and 11 minutes after the gangs come back. The
+     battery reads **100 on every recovery**, which rules out the flat-cell explanation the
+     entry originally carried. What is **not** settled is every onset: the relay's own report
+     is too laggy and too unreliable to time a cut from, and there is a stretch on 2026-08-09
+     (relays reading on, 11:54–13:12) with no P2 recovery. Do not read that stretch as
+     evidence against the mechanism — read it as the relay report being untrustworthy.
+     **Close-out diagnostic, agreed 2026-08-10: leave BOTH Common Toilet Down Power gangs on
+     continuously for 7 days, then re-measure the unavailable percentage.** If it collapses,
+     it is the gangs; if it holds near 16%, the device comes back into suspicion.
+     *(Related: this is the same mechanism recorded house-wide — cutting a wall gang leaves
+     the room's PIR unavailable and its motion lighting silently dead until re-powered.)*
   4. **Does the residual bite in practice?** Keith accepted repeated 4-minute darkenings
-     during an outage. Close-out: after the next outage of >1 h, count how many visits went
-     dark mid-visit with waving unable to recover, and put the number to him — the lever if
-     he dislikes it is decision 1 (a longer blind clock), not the healthy-path 4 minutes.
+     during an outage. **Nothing to report yet — no outage has occurred since the change.**
+     Close-out: after the next outage of >1 h, count how many visits went dark mid-visit with
+     waving unable to recover, and put the number to him — the lever if he dislikes it is
+     decision 1 (a longer blind clock), not the healthy-path 4 minutes.
+  5. **The master toilet's sensor is NOT immune, and "insurance only" understates it.** The
+     0.0%-over-the-week figure is true for the 7 days to 2026-08-09, but over the full
+     retained record `binary_sensor.mt_p2_occupancy` has **5 unavailable windows, including
+     one of 56.6 minutes (2026-07-31 16:11:21–17:07:56) and one of 7.3 minutes
+     (17:21:35–17:28:55)** — both far past 240 s, and the second of them contains the
+     master's only recorded exposure (`light.mt_down_3` rejoining already lit; see "The
+     problem that prompted it", point 5). Close-out: no action — both rooms already carry the
+     fix — but the register must never state a bare "MT 0.0%" without the window.
 
 ---
 
 ## Traceability table
 
-All **26** automations verified **enabled** against the live system on **2026-08-07**, with
-every alias and friendly name re-read from the running system. No `unavailable` automation
-entity exists any more — the two long-standing registry leftovers noted below were cleaned
-up on 2026-08-07 (review fixes F6/F7), and the four automations deleted the same day left no
-new orphans. The 26 ids in `automations.yaml` and the 26 live automations match exactly.
+All **26** automations verified **enabled** against the live system on **2026-08-10**, with
+every alias, friendly name and `last_triggered` re-read from the running system. No
+`unavailable` automation entity exists — the two long-standing registry leftovers noted
+below were cleaned up on 2026-08-07 (review fixes F6/F7), and the four automations deleted
+the same day left no new orphans. The 26 ids in `automations.yaml` and the 26 live
+automations match exactly, and no alias has drifted since the 2026-08-07 sweep.
+
+**Movement in `c947c2d..91b2c57` (the 2026-08-09/10 sync):** **nothing added, nothing
+deleted, no alias changed.** Two commits, both editing existing rules in place:
+- **`b887e79`** — `1785902400001` and `1785902400002` each gained a
+  `to: [unavailable, unknown] for: '00:04:00'` trigger leg and had their vacancy condition
+  replaced with `last_changed` arithmetic at 240 s (REQ-HOUSE-024). Both rows below now
+  carry REQ-HOUSE-024.
+- **`91b2c57`** — **`description:` blocks only, zero logic changed**, proven by a structural
+  diff with descriptions stripped. It corrected seven false statements across the two
+  off-rules and the two release rules, including the ungated rationale *"the 4-min rule …
+  silently cannot fire [on] an unavailable PIR"*, which appears **twice in each release
+  rule** (the "still deliberately ungated" paragraph and the "NOT a tightening" paragraph's
+  `(b)` clause) — four occurrences fixed. The two off-rules' twin diff is IDENTICAL before
+  and after. **The register and the YAML now agree**; the config-side backlog opened by
+  `b887e79` is closed.
 
 **Movement since the 2026-08-06 sweep** (commits `812f582`, `28e02e8`, `a2c6152`,
 `bc17e2e`, `8a2ffe7`): **four added** — the two toilet release/catch-all rules
@@ -3601,15 +3858,15 @@ Entity_ids are frozen legacy slugs and several no longer resemble their alias at
 `automation.ct_lights_off_backstop_after_long_visit` is the CT **4-minute off-rule**, which
 is emphatically NOT the catch-all despite the slug. **Key on the YAML `id:`.**
 
-| YAML `id:` | Alias (current) | Enabled (as verified 2026-08-07) | Serves |
+| YAML `id:` | Alias (current) | Enabled (as verified 2026-08-10) | Serves |
 |---|---|---|---|
 | `1781705595272` | Study - Strips on when dark + motion | yes | REQ-STUDY-001 |
 | `1781705620945` | Study - Strips off after no motion 1 min | yes | REQ-STUDY-001, REQ-HOUSE-011 |
 | `1781705644338` | Study - Strips off when room gets bright | yes | REQ-STUDY-001 |
-| `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`) |
-| `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-022 (`continue_on_error`), REQ-HOUSE-023 (the "short visit", logic unchanged) |
-| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`) |
-| `1785902400002` | MT - Lights off after no motion 4 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-021 (15 → 4 min), REQ-HOUSE-023 (the "short visit", logic unchanged) |
+| `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — but carries the OPEN DEFECT: a P2 recovering `unavailable → on` fires it into an empty room, 2 of 12 recoveries**) |
+| `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-022 (`continue_on_error`), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — `unavailable`/`unknown` now count as vacant; `last_changed` arithmetic at 240 s + a `to: [unavailable, unknown]` trigger leg)** |
+| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — same open recovery defect as its CT twin, by REQ-HOUSE-022 pairing**) |
+| `1785902400002` | MT - Lights off after no motion 4 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-021 (15 → 4 min), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — mirrored, T6 diff IDENTICAL)** |
 | `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-014 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
@@ -3625,8 +3882,8 @@ is emphatically NOT the catch-all despite the slug. **Key on the YAML `id:`.**
 | `1786320000002` | MT - Relight downlights while long visit override active | yes | REQ-HOUSE-019 (R1.10), REQ-HOUSE-023 (**re-aliased**). **Never fired** — `last_triggered: None` |
 | `1786320000003` | CT - Long visit override latch (manual LED) | yes | REQ-HOUSE-019, REQ-HOUSE-022, REQ-HOUSE-023 (**re-aliased**; same changes as the MT's) |
 | `1786320000006` | CT - Relight downlights while long visit override active | yes | REQ-HOUSE-019, REQ-HOUSE-022 (**new 2026-08-07** — mirror of `1786320000002`), REQ-HOUSE-023 (**re-aliased**). **Never fired** |
-| `1786406400001` | MT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**, `812f582`), REQ-HOUSE-021 (E7 race note), REQ-HOUSE-023 (**re-aliased**; cap `timer.finished` trigger, `cap_run`, `grace_from`/`led_from`, `mode: queued max: 2`, F8 quiet-clock guard) |
-| `1786406400002` | CT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**), REQ-HOUSE-022, REQ-HOUSE-023 (same changes as the MT's) |
+| `1786406400001` | MT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**, `812f582`), REQ-HOUSE-021 (E7 race note), REQ-HOUSE-023 (**re-aliased**; cap `timer.finished` trigger, `cap_run`, `grace_from`/`led_from`, `mode: queued max: 2`, F8 quiet-clock guard), REQ-HOUSE-024 (**logic untouched; its ungated dead-PIR rationale became FALSE at `b887e79` and that branch is now unreachable with the override idle — `description:` corrected in both places by `91b2c57`**) |
+| `1786406400002` | CT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**), REQ-HOUSE-022, REQ-HOUSE-023 (same changes as the MT's), REQ-HOUSE-024 (**same, corrected by `91b2c57`**) |
 | `1786500000001` | MT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023 (**new 2026-08-07**, `a2c6152`; Keith's decision 6 — a voice/app/hub off cancels the override) |
 | `1786500000002` | CT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023, REQ-HOUSE-022 (**new 2026-08-07**; mirror of `1786500000001`) |
 
@@ -3638,12 +3895,21 @@ requirement.
 and dark-cancel. Down from seven each on the morning of 2026-08-07 (REQ-HOUSE-022's audit)
 because the override starter and the vacancy cancel were both deleted.
 
-Stated but NOT YET BUILT (REQ-HOUSE-024, 2026-08-09): both 4-minute toilet off-rules
-(`1785902400001`, `1785902400002`) are to count an `unavailable`/`unknown` motion sensor as
-vacant on the same 4-minute clock. **No row above carries REQ-HOUSE-024 yet** — the
-implementing commit did not exist when this entry was written, and the rows plus the
-Enabled verification date will be updated in the Sync pass that follows it. The table above
-therefore still reflects the 2026-08-07 state of both off-rules.
+**REQ-HOUSE-024 is now BUILT** (commit `b887e79`, 2026-08-09 23:24:44 +0800) and both
+off-rule rows above carry it. Two caveats a reader of this table must not miss:
+- **The new `to: [unavailable, unknown]` trigger leg has never fired**, because no sensor
+  outage has occurred since the change. Whether it fires at all is REQ-HOUSE-024 open
+  question 1, and it is the only unproven part of the change. If it is inert, the off is
+  still delivered — by the `/5` sweep, at 4:00–9:00 after the sensor dies.
+- **The change is worth much less than `b887e79`'s commit-message headline claims.** That
+  message says "the 4-min off-rules were dead for 16.1% of the week". The 16.1% is a correct
+  *sensor-reliability* figure but is **not** the size of the hole: the measured exposure
+  (sensor dead AND a light on AND the override idle) is **12.3 minutes over the same 7 days**,
+  all of it in the common toilet, and the change would actually have altered the outcome in
+  **two incidents totalling about 7.7 minutes**. Worth having; not a rescue. The rules' own
+  `description:` blocks were corrected to say so in `91b2c57`; the commit message of
+  `b887e79` cannot be, and stands as the misleading artefact. See REQ-HOUSE-024, "The problem
+  that prompted it", corrected 2026-08-10.
 
 Agreed but NOT BUILT (REQ-LR-006): the two bridged feature-wall downlights
 (`light.living_room_lr_down_fw_1`/`_2`) were recorded on 2026-08-04 as being wired
@@ -3681,9 +3947,20 @@ exist.
 Not independently verified: neither `441ebf6` nor `812f582` has a recorded ha-reviewer or
 ha-tester pass. `a2c6152` does — three review rounds and a live exercise, all recorded under
 REQ-HOUSE-023, including a correction to an over-stated pass (T12) and a list of what
-remains unproven.
+remains unproven. **`b887e79` has an ha-tester pass recorded under REQ-HOUSE-024 (T1–T9,
+2026-08-10): seven pass, two untested-live for want of an outage, and one — T5 — FAILS on a
+pre-existing defect the suite caught, namely a recovering motion sensor lighting an empty
+toilet. That defect is open, unfixed, and Keith has not yet been asked whether to fix it.**
 
-Config-side `description:` corrections: both outstanding items are **CLOSED** —
+Config-side `description:` corrections — **all outstanding items CLOSED as at 2026-08-10 by
+`91b2c57`.** It fixed seven false statements in the toilet rules: the withdrawn motivating
+example, the ~130× overstated hole, the "fresh 4 min after a failure" claim (true for 1.7%
+of outage time, not all of it), the understated 5:00 / ~9:00 timings and the flap caveat, the
+wrong CT-radio diagnosis, the now-false ungated rationale in **both** release rules **in two
+places each**, and a stale CT-only `continue_on_error` sentence that was also a twin
+asymmetry. No logic changed and the twin diff is IDENTICAL before and after.
+
+Previously outstanding items are **CLOSED** —
 (a) `1786025520001`'s misleading description was fixed on 2026-08-06 in `4500cf6` and the
 rule was then deleted on 2026-08-07; (b) `1785902400002`'s description no longer offers
 "restore 25 min or add a second presence signal", and was rewritten again on 2026-08-07 for
