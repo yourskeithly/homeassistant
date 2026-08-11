@@ -4076,6 +4076,13 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      release costs a dark occupied toilet*, in a room whose PIR cannot see a still person.
      All six recorded failures were arms; the release leg is proven working. **A symmetric
      hatch for the release leg is DEFERRED**, pending a clean week on the arm side.
+     **DEFERRAL CLOSED THE SAME EVENING — 2026-08-11, Keith approved the release-leg hatch.**
+     See **"Decision 2"** below. **The reasoning above is NOT withdrawn and must stay
+     visible:** it is why the arm-side hatch was arm-only in the first place, and it is why
+     the release-side one needs a harder safety justification than the arm side did. What
+     changed is the evidence, not the doctrine — two measured episodes show a hand release
+     that **never started a release run at all**, i.e. the strictness was not merely cautious,
+     it was losing genuine presses.
   5. **No timing constant was invented, and Keith needs no gesture discipline.** The fix is a
      structural test, not a debounce: nothing in it reads or hard-codes the 5-second window,
      so a future change to HA's internals cannot silently invalidate it. **Keith can press as
@@ -4230,9 +4237,105 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      `on` → .756 `off` → 20:45:10.348 `on`** — one context, no service call behind it — would
      now arm the override. Bounded by the 45-minute cap, the catch-all and the dark-cancel:
      exactly the house's asymmetry doctrine, *a wrong arm costs a delayed off.*
+- **TWO FURTHER DECISIONS BY KEITH, later the same evening (2026-08-11). Neither is built.
+  One of them reverses a deliberate deletion of 2026-08-07, and that history is set out in
+  full below rather than quietly overwritten.**
+
+  **DECISION 1 — R1b: a hand LED-off must also SUPPRESS motion relighting for a while.
+  AGREED IN PRINCIPLE, NOT BUILT, AND EXPLICITLY CONDITIONAL.**
+  - **What he was shown.** Once the release actually fires — which, after the hatch work, it
+    now will — **walking out of the room re-trips the P2 and the entry on-rule relights the
+    room for up to 4 minutes.** Measured: **8 of 51 master-toilet and 12 of 58 common-toilet
+    hand presses see the P2 re-trip within 60 s**, and in the episode observed that evening it
+    re-fired at **+76 s**. **Roughly one release in five.**
+  - **The choice he was offered and what he picked.** (a) suppress motion relight after a
+    hand LED-off, (b) leave it, (c) suppress only while away or leaving home. **He chose
+    (a)**, and chose it **for every hand LED-off — explicitly including an ordinary "I'm
+    done" press, not only a departure from the house.**
+  - **THIS RE-ADDS A MECHANISM THAT WAS DELIBERATELY DELETED ON 2026-08-07. Recorded as a
+    reversal, with the original reasoning quoted rather than edited away.** REQ-HOUSE-023
+    decision 2 said, verbatim: *"**The anti-relight `manual_override` mechanism is DELETED
+    ENTIRELY** — one override per room, not two. **Cost he accepted, and it is the largest one
+    here:** switching the lights off by hand on a short visit now lets your own exit movement
+    switch them back on. That is precisely what REQ-HOUSE-012 and REQ-CT-003 existed to stop,
+    and the common toilet's own measured record for that mechanism was **7 saves to 3 hurts**
+    — i.e. it was doing more good than harm in that room when it was deleted. He chose
+    simplicity over that margin."* **The cost he accepted then is the harm he is now asking to
+    fix.** REQ-HOUSE-023 is left exactly as it was written; it is history and it stays true.
+  - **Is it the SAME mechanism returning? PARTLY — and this was checked against the deleted
+    YAML itself (`git show a2c6152~1:automations.yaml`), not inferred from the register,
+    because this area's history has already been misdescribed once.** What the deleted rules
+    (`1786025520001` / `1786320000004`, feeding `timer.mt_manual_override` /
+    `timer.ct_manual_override`) actually did:
+    - **Trigger: ANY of the room's lights going `on → off`** — the LED *and* every downlight —
+      not the LED alone.
+    - **Ownership guard** (null `parent_id`, context id in no automation / script /
+      conversation slot), a **day gate 06:00–23:00**, and a **20-minute** timer (1 h until
+      2026-08-07).
+    - **AND — the point that matters most here — it deliberately did NOT arm on a release
+      press.** Its third condition was `{{ not is_state('timer.mt_shower_hold','active') }}`,
+      added 2026-08-06 with this stated reason: *"A hand-pressed LED off during a hold IS the
+      latch release, i.e. 'I am done and leaving' … Letting that same press arm a 20 min
+      override as well would suppress motion lighting for the NEXT visitor for no stated
+      reason."*
+    **So: for a short-visit "I'm done" press, R1b is the same mechanism coming back, and
+    REQ-HOUSE-023 decision 2 is being reversed. For a press that ENDS A LONG VISIT, R1b is
+    NEW — the old design explicitly excluded that case.** The old exclusion's reason was "no
+    stated reason"; **Keith has now supplied the reason** (his own exit re-trips the P2 and
+    relights the room he just switched off). That is a legitimate change of facts, not a
+    contradiction — but the next person to read the deleted rule must not conclude the old
+    design already did this.
+  - **A CONDITION ON THIS REQUIREMENT, not a formality.** He was told, and accepted, that the
+    design must **state why it is safe this time.** ha-architect is producing that
+    justification, and **has been instructed to recommend AGAINST despite his choice if the
+    original failure mode still applies.** Until that justification exists and is recorded
+    here, **R1b is agreed but not approved for build.**
+  - **DURATION IS NOT DECIDED.** He gave no number. ha-architect is deriving one from the P2
+    re-trip distribution. **What is already known: 60 s is too short** — the observed case
+    re-fired at **+76 s**.
+  - **Acceptance tests for R1b, written now so the negative cases cannot be skipped:**
+    - **R1b-T1 — a DIFFERENT person entering during the suppression window still gets
+      light.** Someone who did not press the switch walks in mid-window. **State exactly how
+      they get light** (wall press? window expiry? a second motion after N seconds?) and prove
+      it. **This is the failure mode the whole mechanism risks re-creating and it must not be
+      answered by "they can use the wall plate" without Keith agreeing that in writing.**
+    - **R1b-T2 — clean expiry.** After the window ends with no further presses, ordinary
+      motion lighting resumes **immediately and in full**, with no residual suppression and no
+      stale timer left behind.
+    - **R1b-T3 — a restart mid-window.** HA restarts while suppression is active: record
+      whether the window survives, and confirm the room is not left permanently suppressed —
+      the failure this house has already suffered with stale flags.
+    - **R1b-T4 — a hand LED-ON inside the window.** A press-on during suppression must
+      **arm a long visit and light the room normally** (REQ-HOUSE-025's core behaviour); the
+      suppression must never swallow it.
+    - **R1b-T5 — both rooms, one edit, twin diff IDENTICAL** (REQ-HOUSE-022).
+  - **Status of R1b: AGREED IN PRINCIPLE 2026-08-11, NOT BUILT, conditional on the safety
+    justification.** Ship order given by the architect: **R1 / R1a first, then R1b and the
+    release-leg hatch.** *(Note: "R1a" is named in the instruction but is not identified
+    anywhere in this register — whoever ships it should say what it was, or the ship order
+    cannot be verified after the fact.)*
+
+  **DECISION 2 — the release-leg context hatch: APPROVED 2026-08-11.**
+  - **The deferral recorded earlier the same evening (why/trade-offs item 4) is CLOSED**, by
+    Keith, on evidence.
+  - **What he was shown: 2 of the 7 measured episodes never started a release run at all**,
+    because HA's 5-second context inheritance stamped the press — **the same root cause as the
+    arm-side defect, on the other leg.**
+    - **MT 2026-08-03 22:34:45**, dt **2.46 s** from HA's own command — room stayed lit a
+      further **16.0 minutes**.
+    - **CT 2026-08-05 08:19:29**, dt **0.49 s** — a further **6.4 minutes**.
+  - **He chose "fix it now."**
+  - **The original safety reasoning stays on the record and still governs the design:** *a
+    wrong arm costs at most a delayed off; a wrong release costs a dark occupied toilet, in a
+    room whose PIR cannot see a still person.* The release side therefore needs a **harder**
+    justification than the arm side did — approval to proceed is not approval to copy the arm
+    hatch across.
+  - **Status: APPROVED 2026-08-11, NOT BUILT.**
 - **Delivered by — the behaviour has been live since 2026-08-07 (`a2c6152`, `bc17e2e`,
   `8a2ffe7`), unchanged by `b887e79` / `91b2c57`, and its arming path was repaired on
-  2026-08-11 by `4c56e0b`. Roles below are stated in this requirement's terms.**
+  2026-08-11 by `4c56e0b` and `ad16485`. **R1b and the release-leg hatch are agreed but NOT
+  in this table — nothing has been built for either.** Roles below are stated in this
+  requirement's terms.**
 
   | id / entity | alias (current) | role in THIS requirement |
   |---|---|---|
@@ -4291,8 +4394,10 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     - **A5(b) — the first 8 seconds of a visit. → FAILS. This is an open defect, not a
       caveat.** Walk in (the on-rule lights the room), then press the LED off **within 8 s**.
       → Every light in the room must go off. It does not: the room stays lit until the
-      4-minute rule or the catch-all gets it. Measured **13 of 54 master-toilet hand LED-offs
-      (24%)** and **5 of 63 common-toilet (8%)**. See open question 5.
+      4-minute rule or the catch-all gets it. **Numbers CORRECTED 2026-08-11 — see open
+      question 5; the earlier "13 of 54 MT / 5 of 63 CT" counted all hand offs blocked, not
+      the ones that were WRONGLY blocked.** The user-facing breach is **7 episodes, ~99
+      minutes, over 10.8 days.**
   - **A6 — the no-motion catch-all is the safety net.** (a) Override **active**, motion quiet
     30 min → three brightness-dip flashes, 30 s grace, all lights off, timer cancelled first;
     no `off` state row may appear on any light during the flashes. (b) Override **idle**, a
@@ -4395,8 +4500,43 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      all lights."* The latch's unfiltered solo-press test compares the downlights'
      `last_changed` against `led_ts − 8` — and on a fresh visit **the on-rule's own entry
      `turn_on` has just moved them**, so the release is blocked and the room stays lit until
-     the 4-minute rule or the catch-all gets it. **Measured: 13 of 54 master-toilet hand
-     LED-offs (24%) and 5 of 63 common-toilet (8%).**
+     the 4-minute rule or the catch-all gets it.
+     **NUMBERS CORRECTED 2026-08-11 — the first version of this entry ("13 of 54 MT, 5 of 63
+     CT") counted every hand off the solo test blocked, which is not the same as the ones it
+     blocked WRONGLY. Corrected breakdown, of strict-hand LED-off presses:**
+     - **Blocked by the solo test: 12 MT and 3 CT.**
+     - **Of those, 8 MT + 1 CT were CORRECT rejections** — a genuine `on → off` grouped off,
+       i.e. the guard doing its job.
+     - **4 MT + 1 CT were the defect** — an `off → on` downlight movement, which is the entry
+       rule lighting the room, not a grouped off.
+     - **1 CT was an `unavailable → on` Matter recovery** that should also have released.
+     - **User-facing breach: 7 episodes, ~99 minutes, in 10.8 days**, including **MT
+       2026-08-09 09:17 burning the full 45-minute cap with the override armed**, and **MT
+       2026-08-10 08:30 apparently ended by Keith cutting the wall gang** — i.e. he has
+       already worked around this by hand.
+     **Arithmetic flag, recorded rather than smoothed over:** the component counts above
+     (4 MT + 1 CT defect + 1 CT recovery = **6**) do not obviously sum to the **7** episodes
+     quoted, and the two never-started-release episodes under Decision 2 would make **8**.
+     The figures are recorded exactly as relayed; **the episode list should be attached here
+     when it is available** so the count can be reconciled. This register has already been
+     burnt once by a headline number that did not survive re-measurement (REQ-HOUSE-024).
+     **A FINDING THAT REFRAMES THE HOUSE'S ASYMMETRY DOCTRINE, and it should not be buried.**
+     The doctrine quoted all over this register — *"a wrong arm costs at most a delayed off, a
+     wrong release costs a dark occupied toilet"* — is what justifies the release leg being
+     stricter than the arm leg. Measured against the record: **in 9 of the 9 correct
+     rejections the room was ALREADY DARK** (every downlight off within 0–7 s) **and the
+     override timer was idle or did not yet exist.** So the strictness has, to date, **avoided
+     zero measured harm**, while **costing ~99 minutes of a room staying lit after it was
+     told to switch off.** That does not make the doctrine wrong — it is insurance against a
+     case that has not happened yet, in a room whose PIR cannot see a still person — but
+     **nobody may quote the doctrine as if it were carrying measured weight.**
+     **OPEN, and it is a question for Keith, not for an agent:** he accepted this trade in the
+     abstract on 2026-08-07 (REQ-HOUSE-023 defect F1) and **has still never been shown these
+     numbers.** Close-out: the 9-of-9 result and the ~99 minutes are put to him, and he either
+     re-affirms the strict release guard or asks for it to be loosened. **His 2026-08-11
+     approval of the release-leg hatch (Decision 2) is a partial answer but not this one** —
+     that hatch is about presses the rule never saw, whereas this is about presses it saw and
+     deliberately rejected.
      **Three things must be said plainly about it.** (i) **It is not caused by `4c56e0b` and
      is not fixed by it** — the fix was arm-only by design. (ii) **The obvious fix is
      forbidden:** filtering the solo test to downlights that are `off`/`unavailable` was tried
@@ -4406,6 +4546,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      said "with no other light in that room having moved in the previous 8 s" — which
      pre-excused exactly this case, so **the test passed while the requirement failed**. That
      is a documentation defect and it has been corrected: A5 is now A5(a) PASS and A5(b) FAIL.
+     **DO NOT CONFUSE THIS WITH DECISION 2.** Two different things break the same leg:
+     **this** defect is the **solo-press test** rejecting a press it *did* see (the 8-second
+     downlight-movement window), while **Decision 2's release-leg hatch** is about presses the
+     rule **never saw at all**, because HA's 5-second context inheritance stamped them.
+     **Approving the hatch does not fix A5(b)**, and a reader who assumes it does will close
+     an open defect that is still live.
      Close-out: an ha-analyst pass proposes a fix that is not the reverted filter, Keith
      agrees the trade-off, and A5(b) passes in both rooms.
   6. **NEW, OPEN — Matter/Thread degradation is now interfering with this requirement, and
@@ -4421,6 +4567,30 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      Close-out: the underlying availability problem is diagnosed (REQ-HOUSE-024 open question 3
      — the gang/Thread-router mechanism — and REQ-HOUSE-015), and this interaction is either
      observed and handled or shown to be unreachable.
+  7. **R1b IS AGREED BUT UNDER-SPECIFIED — three things Keith has not said, and none of them
+     may be invented.**
+     a. **How long does the suppression last?** He gave no number. **60 s is already known to
+        be too short** (the observed re-trip at +76 s). ha-architect is deriving it from the
+        P2 re-trip distribution. Close-out: the number and its derivation are recorded here.
+     b. **Does it apply AT NIGHT? — a genuine conflict with a recorded earlier preference,
+        and it must be put to him rather than resolved by whoever builds it.** Keith's words
+        this time carry no time qualification. But the deleted mechanism was day-gated
+        **06:00–23:00**, and the deleted rule's own description gives the reason in his name:
+        *"Night manual off does not start the timer — Keith wants motion to always relight at
+        night (2026-08-02)."* **A night-time suppression would reverse that too, and he has
+        not been asked.** Close-out: he answers, and the answer is recorded here.
+     c. **What does a second person do?** R1b-T1 exists precisely because "they can use the
+        wall plate" is an answer Keith has to agree to explicitly, not one a design may assume.
+     **Until (a) and (b) are answered and the safety justification exists, R1b is agreed but
+     NOT approved for build.**
+  8. **The release-leg hatch is approved but its design is not written, and it needs a harder
+     justification than the arm side did.** Keith approved the direction on 2026-08-11
+     (Decision 2); what does not yet exist is the argument that a widened release test cannot
+     darken an occupied toilet. **Two constraints already on the record apply to it:** the
+     R1 lesson — **a widened ownership test must re-state every guard it bypasses**, voice
+     included — and the fact that the release leg, unlike the arm leg, has **no cap, no
+     catch-all and no dark-cancel** standing behind it to bound a mistake. Close-out: the
+     design and its safety argument are recorded here before any build.
 
 ### REQ-HOUSE-026 — Leaving home must never leave the TV switched ON; if the house cannot tell whether the TV is on, the TV comes out of the departure altogether — [OPEN DEFECT, STATED 2026-08-11; INVESTIGATION IN FLIGHT — NOT YET FIXED]
 
@@ -4901,6 +5071,14 @@ off-rule rows above carry it. Two caveats a reader of this table must not miss:
   `b887e79` cannot be, and stands as the misleading artefact. See REQ-HOUSE-024, "The problem
   that prompted it", corrected 2026-08-10.
 
+**Agreed but NOT BUILT (REQ-HOUSE-025, both decided 2026-08-11 evening, no implementing
+commit exists): (1) R1b — a hand LED-off suppresses motion relighting for a period yet to be
+decided, which RE-ADDS anti-relight suppression that REQ-HOUSE-023 deliberately deleted on
+2026-08-07 and is conditional on ha-architect justifying why it is safe this time; (2) the
+release-leg context hatch, approved after two measured presses that never started a release
+run at all.** No row in the table above carries either yet, and both will change the toilet
+rules when they ship. Ship order given: R1 / R1a first, then R1b and the hatch.
+
 Agreed but NOT BUILT (REQ-LR-006): the two bridged feature-wall downlights
 (`light.living_room_lr_down_fw_1`/`_2`) were recorded on 2026-08-04 as being wired
 into `script.leaving_home`, `script.good_night`, `1785960000001` and `1786026600001`.
@@ -4925,18 +5103,26 @@ toilets now run **one override mechanism, not two** (REQ-HOUSE-023, commits `a2c
   **a voice command could otherwise have armed a 45-minute override** — so arming remains a
   wall-press-only act. **Not yet confirmed by a physical press** — the first fast arm after
   2026-08-11 23:15 is the real test.
-  **Two things in this area are still OPEN and a reader must not assume otherwise:**
-  (a) **a hand LED-off in the first 8 seconds of a visit still does not darken the room**
-  (24% of master-toilet hand offs), which contradicts Keith's stated requirement — see
-  REQ-HOUSE-025 open question 5; and (b) an arm that succeeds **while the downlights are
-  unavailable** leaves an override armed over a dark room that the dark-cancel rule will not
-  clear (open question 6).
+  **Three things in this area are still OPEN and a reader must not assume otherwise:**
+  (a) **a hand LED-off in the first 8 seconds of a visit still does not darken the room** —
+  **7 episodes, ~99 minutes over 10.8 days**, one of them burning the full 45-minute cap —
+  which contradicts Keith's stated requirement (open question 5); (b) an arm that succeeds
+  **while the downlights are unavailable** leaves an override armed over a dark room that the
+  dark-cancel rule will not clear (open question 6); and (c) **two decisions taken on
+  2026-08-11 are agreed but NOT BUILT** — suppression of motion relighting after a hand
+  LED-off (which re-adds a mechanism deleted on 2026-08-07) and the release-leg context hatch.
 - **A hand-pressed LED OFF switches every light in that room off immediately** (this has
   been true since 2026-08-06) and cancels the override.
 - **Nothing anywhere in the house now suppresses a turn-ON.** `timer.mt_manual_override`
   and `timer.ct_manual_override` are deleted along with the four automations that armed and
   cancelled them. A manual off is undone by the next movement, in every room. That is
   Keith's decision, taken with the cost stated (REQ-HOUSE-023, decision 2).
+  **REVERSED IN PRINCIPLE ON 2026-08-11 — but still true of the running system.** Keith
+  chose that a hand LED-off should suppress motion relighting again, in both toilets, having
+  been shown that his own exit re-trips the sensor and relights the room roughly one release
+  in five (REQ-HOUSE-025, Decision 1). **Nothing has been built**, the decision is conditional
+  on a safety justification, and the duration is undecided — so the sentence above remains an
+  accurate description of the house **today**.
 - **While a room's override is active, that room's off-rule stands down completely**, `/5`
   sweep and away backstop included, bounded only by the 45-minute hard cap and the
   30-minute catch-all — both of which now end with three warning flashes and 30 s of grace
