@@ -3958,7 +3958,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
 ---
 
-### REQ-HOUSE-025 — Arming a long visit: the gesture Keith actually uses, and what must happen when it takes — [CONFIRMED 2026-08-11; ARM DEFECT ROOT-CAUSED AND FIXED THE SAME DAY (`4c56e0b`) — AWAITING ONE PHYSICAL PRESS TO CONFIRM. A SEPARATE RELEASE-LEG DEFECT IS OPEN]
+### REQ-HOUSE-025 — Arming a long visit: the gesture Keith actually uses, and what must happen when it takes — [CONFIRMED 2026-08-11; ARM DEFECT ROOT-CAUSED AND FIXED THE SAME DAY (`4c56e0b` + `ad16485`) — AWAITING ONE PHYSICAL PRESS TO CONFIRM. RELEASE-LEG DEFECT STILL OPEN. TWO DECISIONS OF 2026-08-11 AGREED BUT NOT BUILT: relight suppression after a hand LED-off (reverses the 2026-08-07 deletion) and the release-leg context hatch]
 
 - **Stated:** 2026-08-11, Keith, **verbatim and in full**: *"if the LED is on, the user will
   off it, then on it to trigger the override. If the LED is off due to the timing, the user
