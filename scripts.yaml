@@ -190,14 +190,41 @@ leaving_home:
     the away backstop, or any camera path - the house doctrine is deliberately
     asymmetric, and fans stay off on return.
 
-    Deliberately NOT touched: the *_power wall gangs (cutting them makes smart
-    devices unavailable) - which is why the Study fan is absent, its only
-    control being the light.study_fan_power mains gang, and restore_power turns
-    that gang back ON at every arrival anyway; every unrenamed
+    The Study fan joined on 2026-08-12 (REQ-HOUSE-028, Keith) as the ONE
+    exception to the "never cut a *_power wall gang" rule: light.study_fan_power
+    is the only CONFIRMED dumb load in the house (29 gangs classified - 1 dumb,
+    10 smart, 17 unknown). Its motor has no fan.* entity at all, so no Thread
+    router can be orphaned by cutting it - which is exactly why this one is safe
+    and the ten smart-load gangs are not. Proven by two long isolated cuts
+    totalling 35.1 h (08-09 12:41 -> 08-10 08:52 and 08-10 17:26 -> 08-11 08:21)
+    during which NOTHING in the Study went unavailable while the mesh was
+    demonstrably live: study_skylight and desk_strip logged 44 and 41 state
+    changes, binary_sensor.study_p2_occupancy 32, and study_ceiling kept
+    switching. Unavailability shows up in 4.09 min on average (sd 1.29, n=78),
+    so each window is 200-300x the detection lag.
+
+    Its POSITION in the sequence is load-bearing. AFTER the light sweep, because
+    light.study_ceiling is the sibling gang on the same physical Matter node
+    (device "Study Switch 1", 4d834ac7) and the house rule is never to cut before
+    the smart commands have landed. AFTER the fan step, so a cut can never strand
+    the seven Tuya cloud round-trips. BEFORE the TV step, so it stays out of the
+    blast radius of the critical tail (lr_zip_close, then arming house_away). It
+    is a SEPARATE step rather than another entry in the light list so the cut
+    stays auditable in the trace and the two endpoints of one Matter node go out
+    in different dispatches.
+
+    Deliberately NOT touched: every other *_power wall gang (cutting them makes
+    smart devices unavailable); every unrenamed
     aqara_wall_switch_h1_pro_* gang (the 2026-07-26 rename walkaround is
     unfinished, so their loads are unknown -- add confirmed dumb-load gangs
     once it resumes), the BR2 kids' spots, guest mode (a multi-day state
     that outlives one departure), and camera/voice hardware.
+
+    Note the toilet LEDs (mt_led, ct_led), the wardrobe LEDs
+    (mbr_strip_wardrobe, br2_strip_wardrobe) and the kitchen downlights
+    (kitchen_front/back_downlight) are ALREADY in the light sweep above and need
+    no gang step: their gangs carry no _power suffix because they ARE the load's
+    only control, and they have always been swept as ordinary lights.
   mode: single
   sequence:
   - action: input_boolean.turn_off
@@ -262,6 +289,13 @@ leaving_home:
       - fan.master_bedroom_master_bedroom_fan
       - fan.master_bedroom_master_balcony_fan
       - fan.kitchen_yard_fan
+  # Study fan mains gang - the house's only confirmed dumb load (REQ-HOUSE-028,
+  # Keith 2026-08-12). Separate step, and it must stay between the fan sweep and
+  # the TV step; see the description above for the proof and the ordering rules.
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id: light.study_fan_power
   - if:
     - condition: template
       value_template: "{{ is_state('media_player.tv', 'on') }}"
@@ -557,10 +591,27 @@ restore_power:
     removal would be forgotten. This is noise, not breakage: the whole list is a
     single call, continue_on_error is set, and HA dispatches per entity, so the
     other eight gangs are switched on regardless. Verified on the 2026-08-11
-    00:21:43 arrival - four days into the outage, every gang that was off
+    08:21:43 arrival - four days into the outage, every gang that was off
     (mt_down_main, mt_down_shower, ct_down_power_1/2, study_fan) came on within
     0.5 s. If the endpoint is still missing once the bridge is re-paired, re-point
     this at the new entity rather than deleting the line.
+
+    light.study_fan_power WAS REMOVED from the list on 2026-08-12 (REQ-HOUSE-028,
+    Keith's explicit decision) and its removal is DELIBERATE AND DATED -- do not
+    "restore" it later. It had been here since c9d72f9 (2026-08-01), back when it
+    was assumed to feed a smart load; it is now the house's one CONFIRMED dumb
+    load (see leaving_home), so it belongs under the "dumb loads are deliberately
+    excluded" rule at the top of this description. Keith wants the Study fan to
+    stay off until he switches it on himself. As written before today, every
+    arrival switched it back on: on 2026-08-11 08:21:43 it overrode Keith's own
+    hand-off from the previous evening (the 08-10 17:26 off carried no context
+    and no user id -- a hand press at the plate). Causally proven, not inferred:
+    restore_power ran at 08:21:43.575 and study_fan_power went on at 08:21:43.909
+    under the SAME context id 019FEE32520F, 334 ms apart. That is the same
+    arrival cited two paragraphs up as the mbr_down_2_power outage check -- the
+    "study_fan" in that list is history, not a live target. Keeping it would also
+    have made the Study fan the only fan in the house that auto-resumes on
+    arrival, contradicting REQ-HOUSE-027's ruling that fans stay off on return.
 
     select.mt_down_1_power_on_behaviour verified 'on' 2026-08-04 (the day
     mt_down_1 was bridged via the M3); its feed gang is unproven, but both MT
@@ -577,6 +628,7 @@ restore_power:
       - light.mbr_down_3_power
       - light.ct_down_power_1
       - light.ct_down_power_2
-      - light.study_fan_power
+      # light.study_fan_power removed 2026-08-12 (REQ-HOUSE-028) - confirmed dumb
+      # load; Keith wants it to stay off until he switches it on. Do not re-add.
       - light.study_skylight_power
       - light.study_desk_strip_power
