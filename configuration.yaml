@@ -58,6 +58,24 @@ timer:
     duration: "00:45:00"
     restore: true
 
+# SELF-OFF MARKS FOR THE TOILET RELEASE SENSORS (Keith 2026-08-12,
+# REQ-HOUSE-025 R1a). These are stopwatches, not user controls. The latch's
+# release leg (1786320000001 / 1786320000003) presses its room's button in the
+# instant before its own light.turn_off, and the matching
+# sensor.*_downlights_last_extinguished declines to record an extinguish for 5 s
+# afterwards - so the latch's own off does not poison the next release. The full
+# argument, including the measured press-to-off lag the 5 s is sized from, is on
+# those sensors further down this file.
+#
+# THEY ARE UN-EXPOSED TO ASSIST, DELIBERATELY. input_button is exposed to the
+# conversation agent by default, and a voice "press the MT latch release mark"
+# would blind that room's extinguish log for 5 s - i.e. hand a release a free
+# pass past the solo-press test. Exposure was cleared via the websocket API on
+# 2026-08-12; if these helpers are ever recreated, clear it again.
+input_button:
+  mt_latch_release_mark: {name: MT latch release self-off mark, icon: 'mdi:flag-variant'}
+  ct_latch_release_mark: {name: CT latch release self-off mark, icon: 'mdi:flag-variant'}
+
 # House-wide "someone is moving" signal (Keith 2026-08-03). Holds 'on' for
 # 10 min after the last signal, so brief quiet gaps don't read as "house
 # empty". Used by the away ghost escalation to stand down whenever anyone is
@@ -95,6 +113,106 @@ template:
                     | max)) < 600 }}
         delay_off:
           minutes: 10
+
+# TOILET RELEASE EVIDENCE - "WHEN DID A DOWNLIGHT LAST GO OUT IN HERE?"
+# Keith 2026-08-12, REQ-HOUSE-025 R1/R1a. One trigger-based sensor per toilet,
+# read by that room's latch (1786320000001 / 1786320000003) as the solo-press
+# test on its release leg. Both rooms get the identical implementation
+# (REQ-HOUSE-022); the only difference is the master's third downlight.
+#
+# WHAT IT REPLACES, AND WHY THE OLD FORM HAD TO GO. The release leg used to ask
+# `max(last_changed over every downlight) < led_off_ts - 8`, i.e. "did ANY
+# downlight move in the 8 s before the LED went off". That is the right question
+# for an off and the wrong one for an on - and the ARM branch's own turn_on is an
+# on. Pressing the LED ON and then OFF again inside 8 s therefore blocked the
+# departure and left the room lit until the 30-min catch-all. Measured over the
+# 10.8 days to 2026-08-11: 7 episodes, ~99 min of wrongly-lit toilet, one of them
+# burning the full 45-min cap. These sensors record EXTINGUISHES ONLY
+# (from: 'on', to: off/unavailable), so an arm's turn_on is invisible to them and
+# the departure press finally lands.
+#
+# WHY A SENSOR AND NOT A TEMPLATE INSIDE THE RULE. There is no way to ask "when
+# did this entity last go OFF" from Jinja: last_changed is the last change of any
+# kind, the state machine keeps no per-transition timestamps, and history is not
+# reachable from a template. The answer has to be recorded at the moment it
+# happens, and a trigger-based sensor is the only place to record it.
+#
+# THE F2 FAIL-OPEN THIS DOES NOT REPEAT. On 2026-08-07 the same defect was
+# attacked by FILTERING the max() to downlights that were off or unavailable
+# (REQ-HOUSE-023 delta F2) and reverted the same day, because it FAILS OPEN: with
+# every downlight 'on' the filter yields an empty sequence, `[] | max |
+# default(0)` is 0, and `0 < led_ts - 8` is True unconditionally - the guard
+# vanished exactly when the room was fully lit, which is the shower case. Live
+# instance: CT 2026-08-02 18:32:05. A recorded timestamp cannot do that. An
+# extinguish that happened stays recorded no matter how many lights are on, and
+# the more of them are on the more likely the next event is an extinguish that
+# blocks.
+#
+# THE SETTLE HALF IS STILL LOAD-BEARING - the 8 s window in the rule is NOT
+# obsolete. A grouped off (script, /5 sweep, hub-side group command) moves a
+# downlight OUT within 8 s of the LED, and that is exactly what these sensors
+# catch and the release rejects. Two measured instances that must keep being
+# rejected: MT 2026-08-02 06:13:54 and MT 2026-08-07 06:59:32.
+#
+# THE 5 s SELF-OFF MASK is why input_button.*_latch_release_mark exists. The
+# latch's own release turn_off is an extinguish too, and would write this sensor
+# a fraction of a second after the release that caused it - poisoning the NEXT
+# release for a further 8 s. The release leg therefore presses that button
+# immediately before its turn_off, and this sensor declines to record for 5 s
+# afterwards. 5 s is sized from the measured lag between the press and the
+# downlights' off rows landing: n=57, min 0.10 s, median 0.33 s, p90 0.49 s,
+# max 2.99 s. It clears the measured worst case with room to spare and still sits
+# well inside the 8 s window it protects. Only the latch's release leg presses
+# these buttons; do not press them from anywhere else, and see the note on the
+# helpers themselves for why they are un-exposed to Assist.
+#
+# THE ONE FAIL-OPEN, STATED. Before the first extinguish after a restart the
+# sensor is 'unknown', `as_timestamp(..., 0)` is 0, and the release test passes
+# unconditionally. That is deliberate and it is narrow: it fails TOWARDS Keith's
+# core instruction ("LED off turns everything off") rather than away from it, and
+# it lasts only until the first downlight in that room goes out.
+  - triggers:
+      - trigger: state
+        entity_id:
+          - light.mt_down_1
+          - light.mt_down_2
+          - light.mt_down_3
+        from: 'on'
+        to: ['off', 'unavailable']
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ as_timestamp(states('input_button.mt_latch_release_mark'), 0)
+             < as_timestamp(now()) - 5 }}
+    sensor:
+      - name: MT downlights last extinguished
+        unique_id: mt_downlights_last_extinguished
+        device_class: timestamp
+        state: "{{ trigger.to_state.last_changed.isoformat() }}"
+        attributes:
+          source: "{{ trigger.entity_id }}"
+          went: "{{ trigger.to_state.state }}"
+
+  - triggers:
+      - trigger: state
+        entity_id:
+          - light.ct_down_1
+          - light.ct_down_2
+        from: 'on'
+        to: ['off', 'unavailable']
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ as_timestamp(states('input_button.ct_latch_release_mark'), 0)
+             < as_timestamp(now()) - 5 }}
+    sensor:
+      - name: CT downlights last extinguished
+        unique_id: ct_downlights_last_extinguished
+        device_class: timestamp
+        state: "{{ trigger.to_state.last_changed.isoformat() }}"
+        attributes:
+          source: "{{ trigger.entity_id }}"
+          went: "{{ trigger.to_state.state }}"
 
 # NEA Singapore Weather - v1 endpoints, Bukit Merah area for Chin Swee Road
 sensor:

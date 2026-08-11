@@ -1792,16 +1792,33 @@
     the relight rule puts downlights back 5 s into this 8 s settle, so the exact
     scenario it breaks is a group off during a shower blacking out an occupant
     the PIR cannot see. The full argument is in the comment on the condition
-    itself. The unfiltered max stays, and so does its cost.
+    itself. F2's filter must not come back.
 
-    THE COST KEITH ACCEPTED, stated plainly. HA still turns the LED on during a
-    SHORT visit (the on-rule's day branch), so arming a long visit in daylight is
-    a two-press gesture: off, then on. What keeps that cheap is the re-arm guard,
-    NOT the solo test - the guard aborts the release outright when the LED is
-    back on at the 8 s mark, so the press-off costs a ~1 s LED blink. Because the
-    solo test is unfiltered, an arm followed by a genuine departure press inside
-    8 s is BLOCKED and the room stays lit until the release rule gets it. That is
-    the correct way round for this house.
+    STILL TRUE 2026-08-12, AND THE DEFECT F2 WAS AIMING AT IS NOW CLOSED - by
+    asking a different question rather than by filtering the same one. The
+    unfiltered max() is GONE (REQ-HOUSE-025 R1): the solo-press test now reads
+    sensor.mt_downlights_last_extinguished, a trigger-based sensor that records
+    downlight EXTINGUISHES only, so the arm branch's own turn_on is invisible to
+    it while every grouped off still blocks the release. F2's fail-open had a
+    live instance - CT 2026-08-02 18:32:05 - and a recorded timestamp cannot
+    reproduce it: an extinguish that happened stays recorded however many lights
+    are on.
+
+    THE DAYTIME TWO-PRESS GESTURE, and what it no longer costs. HA still turns
+    the LED on during a SHORT visit (the on-rule's day branch), so arming a long
+    visit in daylight is a two-press gesture: off, then on. What keeps that cheap
+    is the re-arm guard - it aborts the release outright when the LED is back on
+    at the 8 s mark, so the press-off costs a ~1 s LED blink. THE CONVERSE CASE
+    WAS BROKEN UNTIL 2026-08-12 and is what REQ-HOUSE-025 R1 fixes: an arm
+    followed by a GENUINE departure press inside 8 s was blocked by the old
+    unfiltered test and the room stayed lit until the release rule got it at
+    30 min. That was recorded here as an accepted cost. It is no longer accepted
+    - measured over the 10.8 days to 2026-08-11 it was 7 episodes and ~99 min of
+    wrongly-lit toilet, one of them burning the full 45-min cap, against Keith's
+    plain requirement that an LED off darkens the room. The asymmetry stands
+    where it always did: a wrong arm costs at most a delayed off, a wrong release
+    costs a dark occupied toilet, and the release leg still needs the 8 s settle,
+    the re-arm guard and the ownership tests to pass.
 
     45 min is a HARD CAP and stays. It guards against a stuck-on PIR, and Keith
     chose it knowing it is shorter than a long bath. When it expires the release
@@ -1823,9 +1840,9 @@
     instruction is unconditional, so every hand LED-off darkens the room. Only
     the timer cancel is conditional. What DOES protect it is the pair of
     ownership tests below plus the re-arm guard and the solo-press test after
-    the 8 s delay - a grouped off (script, sweep, hub-side group command) moves
-    a downlight within 8 s of the LED and is rejected, so only a genuinely solo
-    LED press reaches the turn_off.
+    the 8 s delay - a grouped off (script, sweep, hub-side group command)
+    EXTINGUISHES a downlight within 8 s of the LED and is rejected, so only a
+    genuinely solo LED press reaches the turn_off.
 
     Arming takes any parent-less LED ON including voice; releasing needs a solo
     LED OFF with no downlight movement +/-8 s (12 of 40 offs in the pull were
@@ -2003,41 +2020,62 @@
       # means the arm run is waiting behind this one and will light the room.
       - condition: template
         value_template: "{{ states('light.mt_led') != 'on' }}"
-      # SOLO-PRESS TEST - UNFILTERED max() over ALL downlights. DO NOT add a
-      # selectattr on state here. Filtering to off/unavailable was tried on
-      # 2026-08-07 (REQ-HOUSE-023 delta F2) and REVERTED the same day because it
-      # FAILS OPEN: with every downlight 'on' the filter yields an empty
-      # sequence, `[] | max | default(0)` is 0, and `0 < led_ts - 8` is always
-      # True, so the guard passes unconditionally. That is reachable and it is
-      # the worst case in this room. The relight rules (1786320000002 /
-      # 1786320000006) put downlights back 5 s after a parent-less group off -
-      # 3 s INSIDE this 8 s settle - so a group off during a shower would leave
-      # all three 'on' at the 8 s mark, the filter would empty, the release would
-      # fire, and an occupant the PIR cannot see would be blacked out with no way
-      # to wave the lights back. The recorder shows ~13 parent-less LED offs with
-      # a downlight moving within +/-8 s across both rooms in the 10-day pull;
-      # the unfiltered max blocked every one of them.
-      # `default(9e99)` is NOT the alternative - that fails CLOSED on the normal
-      # release (downlights lit since the visit started) and would break Keith's
-      # core "LED off turns everything off" instruction.
-      # ACCEPTED COST of the unfiltered form: the arm branch's own turn_on is a
-      # downlight movement, so pressing ON and then OFF again inside 8 s blocks
-      # that release and the room stays lit until the release rule
-      # (1786406400001 / 1786406400002) gets it. That is the right way round -
-      # "a wrong arm costs at most a delayed off, a wrong release costs a dark
-      # occupied toilet". Keith's accepted two-press daytime gesture is NOT
-      # carried by this test; it is carried by the re-arm guard above.
+      # SOLO-PRESS TEST - EXTINGUISHES ONLY (Keith 2026-08-12, REQ-HOUSE-025 R1).
+      # sensor.mt_downlights_last_extinguished records the timestamp of the last
+      # downlight on -> off/unavailable in THIS room and nothing else. The
+      # question is unchanged in spirit - "did a downlight go out within 8 s of
+      # the LED, i.e. was this part of a grouped off?" - but it is now asked
+      # about the transition that actually matters. The full argument, the
+      # measured evidence and the sensor's one fail-open are on the sensor
+      # itself in configuration.yaml.
+      #
+      # WHAT CHANGED AND WHY, since this comment used to defend the opposite.
+      # The old form was an UNFILTERED max(last_changed) over all downlights, so
+      # ANY movement inside the settle blocked the release - including the arm
+      # branch's own turn_on. Pressing the LED ON and then OFF again inside 8 s
+      # was therefore blocked and the room stayed lit until the release rule
+      # (1786406400001) got it at 30 min. That was recorded here as an ACCEPTED
+      # COST. It is no longer accepted: 7 episodes and ~99 min of wrongly-lit
+      # toilet in the 10.8 days to 2026-08-11, one of them burning the full
+      # 45-min cap, against Keith's plain "LED off turns everything off".
+      #
+      # WHAT DID NOT CHANGE. A grouped off (script, /5 sweep, hub-side group
+      # command) still extinguishes a downlight inside the settle and is still
+      # rejected - the recorder shows ~13 parent-less LED offs with a downlight
+      # moving within +/-8 s across both rooms in the 10-day pull, and the two
+      # that matter most, MT 2026-08-02 06:13:54 and MT 2026-08-07 06:59:32, are
+      # extinguishes and are still caught. The relight rules (1786320000002 /
+      # 1786320000006) put downlights back 5 s after a parent-less group off,
+      # 3 s INSIDE this settle, and that relight is an ON - invisible here,
+      # which is the point; the group off that preceded it is what blocks.
+      #
+      # DO NOT "FIX" THIS BY FILTERING A max() BY STATE. That was F2
+      # (REQ-HOUSE-023, tried and reverted 2026-08-07) and it FAILS OPEN: with
+      # every downlight 'on' the filter empties, `[] | max | default(0)` is 0,
+      # and `0 < led_ts - 8` is unconditionally True - live instance CT
+      # 2026-08-02 18:32:05, and the case it breaks is a group off during a
+      # shower blacking out an occupant the PIR cannot see. `default(9e99)` is
+      # not the alternative either: it fails CLOSED on the normal release and
+      # breaks Keith's core instruction.
       - condition: template
         value_template: >-
-          {{ ([states.light.mt_down_1, states.light.mt_down_2, states.light.mt_down_3]
-              | map(attribute='last_changed') | map('as_timestamp') | list
-              | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
+          {{ as_timestamp(states('sensor.mt_downlights_last_extinguished'), 0)
+             < as_timestamp(trigger.to_state.last_changed) - 8 }}
       # ORDER IS LOAD-BEARING: cancel the override BEFORE the turn_off, or the MT
       # relight rule (1786320000002) sees an override-active downlight-off and
       # fights it.
       - if: [{condition: state, entity_id: timer.mt_shower_hold, state: active}]
         then:
         - {action: timer.cancel, target: {entity_id: timer.mt_shower_hold}}
+      # SELF-OFF MARK (REQ-HOUSE-025 R1a) - MUST stay immediately before the
+      # turn_off. That turn_off is itself an extinguish; without this press the
+      # sensor above would record it and block the NEXT release for 8 s. The
+      # sensor declines to record for 5 s after this press, sized from the
+      # measured press-to-off lag (n=57, max 2.99 s). continue_on_error so a
+      # missing or renamed helper can never stop the room going dark.
+      - action: input_button.press
+        continue_on_error: true
+        target: {entity_id: input_button.mt_latch_release_mark}
       - action: light.turn_off
         continue_on_error: true
         target: {entity_id: [light.mt_down_1, light.mt_down_2, light.mt_down_3]}
@@ -2190,19 +2228,35 @@
     the relight rule puts downlights back 5 s into this 8 s settle, so the exact
     scenario it breaks is a group off during a shower blacking out an occupant
     the PIR cannot see. The full argument is in the comment on the condition
-    itself. The unfiltered max stays, and so does its cost. Note that this room's
-    ordinary all-unavailable case releases perfectly well without any filter: an
-    unavailable downlight's last_changed is old, so the unfiltered max is old and
-    the test passes.
+    itself. F2's filter must not come back. Note that this room's ordinary
+    all-unavailable case released perfectly well without any filter, and still
+    does: an unavailable downlight's extinguish is old, so the test passes.
 
-    THE COST KEITH ACCEPTED, stated plainly. HA still turns the LED on during a
-    SHORT visit (the on-rule's day branch), so arming a long visit in daylight is
-    a two-press gesture: off, then on. What keeps that cheap is the re-arm guard,
-    NOT the solo test - the guard aborts the release outright when the LED is
-    back on at the 8 s mark, so the press-off costs a ~1 s LED blink. Because the
-    solo test is unfiltered, an arm followed by a genuine departure press inside
-    8 s is BLOCKED and the room stays lit until the release rule gets it. That is
-    the correct way round for this house.
+    STILL TRUE 2026-08-12, AND THE DEFECT F2 WAS AIMING AT IS NOW CLOSED - by
+    asking a different question rather than by filtering the same one. The
+    unfiltered max() is GONE (REQ-HOUSE-025 R1): the solo-press test now reads
+    sensor.ct_downlights_last_extinguished, a trigger-based sensor that records
+    downlight EXTINGUISHES only, so the arm branch's own turn_on is invisible to
+    it while every grouped off still blocks the release. F2's fail-open had a
+    live instance - CT 2026-08-02 18:32:05, in this room - and a recorded
+    timestamp cannot reproduce it: an extinguish that happened stays recorded
+    however many lights are on.
+
+    THE DAYTIME TWO-PRESS GESTURE, and what it no longer costs. HA still turns
+    the LED on during a SHORT visit (the on-rule's day branch), so arming a long
+    visit in daylight is a two-press gesture: off, then on. What keeps that cheap
+    is the re-arm guard - it aborts the release outright when the LED is back on
+    at the 8 s mark, so the press-off costs a ~1 s LED blink. THE CONVERSE CASE
+    WAS BROKEN UNTIL 2026-08-12 and is what REQ-HOUSE-025 R1 fixes: an arm
+    followed by a GENUINE departure press inside 8 s was blocked by the old
+    unfiltered test and the room stayed lit until the release rule got it at
+    30 min. That was recorded here as an accepted cost. It is no longer accepted
+    - measured over the 10.8 days to 2026-08-11 it was 7 episodes and ~99 min of
+    wrongly-lit toilet, one of them burning the full 45-min cap, against Keith's
+    plain requirement that an LED off darkens the room. The asymmetry stands
+    where it always did: a wrong arm costs at most a delayed off, a wrong release
+    costs a dark occupied toilet, and the release leg still needs the 8 s settle,
+    the re-arm guard and the ownership tests to pass.
 
     45 min is a HARD CAP and stays. It guards against a stuck-on PIR, and Keith
     chose it knowing it is shorter than a long bath. When it expires the release
@@ -2396,41 +2450,62 @@
       # means the arm run is waiting behind this one and will light the room.
       - condition: template
         value_template: "{{ states('light.ct_led') != 'on' }}"
-      # SOLO-PRESS TEST - UNFILTERED max() over ALL downlights. DO NOT add a
-      # selectattr on state here. Filtering to off/unavailable was tried on
-      # 2026-08-07 (REQ-HOUSE-023 delta F2) and REVERTED the same day because it
-      # FAILS OPEN: with every downlight 'on' the filter yields an empty
-      # sequence, `[] | max | default(0)` is 0, and `0 < led_ts - 8` is always
-      # True, so the guard passes unconditionally. That is reachable and it is
-      # the worst case in this room. The relight rules (1786320000002 /
-      # 1786320000006) put downlights back 5 s after a parent-less group off -
-      # 3 s INSIDE this 8 s settle - so a group off during a shower would leave
-      # both 'on' at the 8 s mark, the filter would empty, the release would
-      # fire, and an occupant the PIR cannot see would be blacked out with no way
-      # to wave the lights back. The recorder shows ~13 parent-less LED offs with
-      # a downlight moving within +/-8 s across both rooms in the 10-day pull;
-      # the unfiltered max blocked every one of them.
-      # `default(9e99)` is NOT the alternative - that fails CLOSED on the normal
-      # release (downlights lit since the visit started) and would break Keith's
-      # core "LED off turns everything off" instruction.
-      # ACCEPTED COST of the unfiltered form: the arm branch's own turn_on is a
-      # downlight movement, so pressing ON and then OFF again inside 8 s blocks
-      # that release and the room stays lit until the release rule
-      # (1786406400001 / 1786406400002) gets it. That is the right way round -
-      # "a wrong arm costs at most a delayed off, a wrong release costs a dark
-      # occupied toilet". Keith's accepted two-press daytime gesture is NOT
-      # carried by this test; it is carried by the re-arm guard above.
+      # SOLO-PRESS TEST - EXTINGUISHES ONLY (Keith 2026-08-12, REQ-HOUSE-025 R1).
+      # sensor.ct_downlights_last_extinguished records the timestamp of the last
+      # downlight on -> off/unavailable in THIS room and nothing else. The
+      # question is unchanged in spirit - "did a downlight go out within 8 s of
+      # the LED, i.e. was this part of a grouped off?" - but it is now asked
+      # about the transition that actually matters. The full argument, the
+      # measured evidence and the sensor's one fail-open are on the sensor
+      # itself in configuration.yaml.
+      #
+      # WHAT CHANGED AND WHY, since this comment used to defend the opposite.
+      # The old form was an UNFILTERED max(last_changed) over all downlights, so
+      # ANY movement inside the settle blocked the release - including the arm
+      # branch's own turn_on. Pressing the LED ON and then OFF again inside 8 s
+      # was therefore blocked and the room stayed lit until the release rule
+      # (1786406400002) got it at 30 min. That was recorded here as an ACCEPTED
+      # COST. It is no longer accepted: 7 episodes and ~99 min of wrongly-lit
+      # toilet in the 10.8 days to 2026-08-11, one of them burning the full
+      # 45-min cap, against Keith's plain "LED off turns everything off".
+      #
+      # WHAT DID NOT CHANGE. A grouped off (script, /5 sweep, hub-side group
+      # command) still extinguishes a downlight inside the settle and is still
+      # rejected - the recorder shows ~13 parent-less LED offs with a downlight
+      # moving within +/-8 s across both rooms in the 10-day pull, and the two
+      # that matter most, MT 2026-08-02 06:13:54 and MT 2026-08-07 06:59:32, are
+      # extinguishes and are still caught. The relight rules (1786320000002 /
+      # 1786320000006) put downlights back 5 s after a parent-less group off,
+      # 3 s INSIDE this settle, and that relight is an ON - invisible here,
+      # which is the point; the group off that preceded it is what blocks.
+      #
+      # DO NOT "FIX" THIS BY FILTERING A max() BY STATE. That was F2
+      # (REQ-HOUSE-023, tried and reverted 2026-08-07) and it FAILS OPEN: with
+      # every downlight 'on' the filter empties, `[] | max | default(0)` is 0,
+      # and `0 < led_ts - 8` is unconditionally True - live instance CT
+      # 2026-08-02 18:32:05, and the case it breaks is a group off during a
+      # shower blacking out an occupant the PIR cannot see. `default(9e99)` is
+      # not the alternative either: it fails CLOSED on the normal release and
+      # breaks Keith's core instruction.
       - condition: template
         value_template: >-
-          {{ ([states.light.ct_down_1, states.light.ct_down_2]
-              | map(attribute='last_changed') | map('as_timestamp') | list
-              | max | default(0)) < as_timestamp(trigger.to_state.last_changed) - 8 }}
+          {{ as_timestamp(states('sensor.ct_downlights_last_extinguished'), 0)
+             < as_timestamp(trigger.to_state.last_changed) - 8 }}
       # ORDER IS LOAD-BEARING: cancel the override BEFORE the turn_off, or the CT
       # relight rule (1786320000006) sees an override-active downlight-off and
       # fights it.
       - if: [{condition: state, entity_id: timer.ct_shower_hold, state: active}]
         then:
         - {action: timer.cancel, target: {entity_id: timer.ct_shower_hold}}
+      # SELF-OFF MARK (REQ-HOUSE-025 R1a) - MUST stay immediately before the
+      # turn_off. That turn_off is itself an extinguish; without this press the
+      # sensor above would record it and block the NEXT release for 8 s. The
+      # sensor declines to record for 5 s after this press, sized from the
+      # measured press-to-off lag (n=57, max 2.99 s). continue_on_error so a
+      # missing or renamed helper can never stop the room going dark.
+      - action: input_button.press
+        continue_on_error: true
+        target: {entity_id: input_button.ct_latch_release_mark}
       - action: light.turn_off
         continue_on_error: true
         target: {entity_id: [light.ct_down_1, light.ct_down_2]}
