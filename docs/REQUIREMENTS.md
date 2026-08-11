@@ -120,6 +120,14 @@ retired-automations subtable — deleted automations move there, never silently 
   the house off during it. Note the LED gesture is TWO presses, not one: during a long
   visit the LED is already on, so a single press-off is the "I am leaving" signal and
   darkens the room sooner, not later (REQ-HOUSE-023).
+- **fan light kit** — the lamp built into a ceiling fan. Home Assistant sees it as a
+  **separate light** from the fan itself, so switching the fan off does not switch the lamp
+  off and vice versa. It matters because the leaving-home command's light list does not
+  include any of them (REQ-HOUSE-027 open question 2).
+- **wake (of the TV)** — the television turning itself **on** in response to a command
+  meant to switch it **off**. A power command sent to a set that is already off behaves as a
+  toggle; because Home Assistant's reading of this TV's power state is not trusted, it can
+  send that command at the wrong moment (REQ-HOUSE-026).
 - **ziptrack** — a motorised outdoor blind (LR and MBR balconies).
 - **strip / downlight / spot** — the three kinds of lights: LED strips, recessed
   ceiling downlights, and ceiling spotlights.
@@ -1193,6 +1201,21 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 - **Why / trade-offs:** Away can be armed with kids asleep at home — the fan/BR2
   exclusions exist exactly for that; the away defences (REQ-HOUSE-008/009) carry the
   same exclusions.
+- **AMENDED 2026-08-11 by Keith — two changes to this command, neither built yet. Everything
+  above is left exactly as it was written; read it as the position up to 2026-08-10.**
+  1. **The fan exclusion quoted above is OVERRULED.** Keith: *"the fans are not triggered to
+     be off-ed"*, and on scope: *"all fans should turn off when the leaving home command is
+     given."* **All seven fan entities, unconditionally — including the MBR and BR2 bedroom
+     fans that the "kids may be sleeping under one" rationale was written to protect.** The
+     rationale is not deleted; it is recorded as a named risk Keith accepted, under
+     **REQ-HOUSE-027**, which owns this change. **The rest of the exclusion list above is
+     untouched**: the `*_power` gangs, the unrenamed `aqara_wall_switch_h1_pro_*` gangs, the
+     BR2 kids' spots, Guest Mode and the camera/voice hardware all stay excluded, for the
+     reasons given above.
+  2. **The TV step is on hold.** Keith reports the departure **switches the TV ON**, and rules
+     that if HA cannot reliably tell whether the TV is on or off, the TV leaves this command
+     entirely — **REQ-HOUSE-026**. Until that is settled, the sentence above ("and, since
+     2026-08-04, the TV") describes what the script does, not what is agreed to be right.
 - **Delivered by:**
 
   | entity | alias | role |
@@ -1200,7 +1223,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `script.leaving_home` | Leaving Home | the command |
   | `input_boolean.house_away` | House Away | the away flag it arms |
 
-- **Status:** Active (verified 2026-08-04).
+- **Status:** Active (verified 2026-08-04) — **with two open amendments as at 2026-08-11:
+  REQ-HOUSE-027 (all fans must be switched off; not built) and REQ-HOUSE-026 (the TV step is
+  under review and may be removed).** The script itself is unchanged.
 
 ### REQ-HOUSE-005 — Coming-home welcome: the LR camera is the arrival trigger
 
@@ -1307,6 +1332,11 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   Lobby, corridor, MBR, BR2 wardrobe strip and the misc drivers are swept
   unconditionally, on the grounds that they have no HA-visible presence sensor. Same
   deliberate exclusions as `leaving_home`: power gangs, fans, BR2 spots.
+  **NOTE 2026-08-11: that sentence no longer describes `leaving_home`.** Keith has ruled that
+  the departure must switch **all** fans off (REQ-HOUSE-027) — but he was asked about the
+  departure only, and said nothing about this sweep. **This backstop is UNCHANGED and still
+  excludes the fans**, so a fan started after departure is still not swept. Recorded as
+  REQ-HOUSE-027 open question 3; do not "align" the two lists without asking him.
 - **Why / trade-offs:** Edge-triggered off-rules never catch a light that comes on in
   an already-empty room. Keith chose lights-off house-wide over cutting power gangs.
   Known tension, recorded 2026-08-05 and NOT yet resolved: two of the
@@ -1777,7 +1807,7 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     by commit `389fe7a` (and hardened by `ca3c6dd`): the alert now requires both CT
     gangs on and stable 5+ min before a CT node pings (see REQ-HOUSE-003).
 
-### REQ-HOUSE-016 — Leaving home also switches the TV off
+### REQ-HOUSE-016 — Leaving home also switches the TV off — [UNDER REVIEW 2026-08-11 → REQ-HOUSE-026: the off command has been observed WAKING the TV, and Keith has ruled that an unreliable TV comes out of the departure entirely]
 
 - **Stated:** 2026-08-04 (later the same evening as REQ-MT-003), Keith: "I added my
   television to HA, can you add it to the leaving home automation, to turn it off?"
@@ -1802,9 +1832,17 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   |---|---|---|
   | `script.leaving_home` | Leaving Home | `media_player.turn_off` on `media_player.tv` as its own step after the light sweep (media_player cannot ride the `light.turn_off` target list), with `continue_on_error` so a sulky TV never blocks closing the zip or arming House Away |
 
-- **Status:** Active (delivered 2026-08-04, commit `3b603e2`; config loaded and
-  smoke-tested — the full step has not yet run in a real departure, see the
-  pending-checks note under REQ-MT-003).
+- **Status:** Active but **UNDER REVIEW as of 2026-08-11 — see REQ-HOUSE-026** (delivered
+  2026-08-04, commit `3b603e2`; config loaded and smoke-tested). The step is still in
+  `script.leaving_home` and unchanged. What has changed is confidence in it: on 2026-08-11
+  Keith reported that the departure **switches the TV ON**, and the recorder confirms the TV
+  going `on` unattended after **3 of the 7 departures** since it joined HA — once for 59
+  minutes in a flat marked away. Keith's rule, recorded in full under REQ-HOUSE-026: **if HA
+  cannot reliably tell whether the TV is on or off, the TV comes out of the leaving-home
+  protocol entirely.** That question is unanswered, so this requirement is **neither confirmed
+  nor superseded** — it is on hold. If the removal branch fires, this entry becomes
+  `Superseded by REQ-HOUSE-026` and REQ-HOUSE-026 will restate standalone whatever survives.
+  **Open question 3 below is the one that predicted this and it must not be closed as stale.**
 - **Why (addendum, reviewer note 2026-08-04):** the TV is a new persistent optical
   source in the living-room camera's view — a Samsung self-wake flicker in the
   empty flat could false-fire the coming-home welcome and disarm away
@@ -1825,6 +1863,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
     unproven. Close-out: verify the entity tracks real on/off across a few days of
     normal use before ANY automation conditions on `media_player.tv` state (turning
     it off blind, as leaving_home does, is safe either way).
+    **UPDATE 2026-08-11 — this question is now the hinge of a live defect, and one clause of
+    it was WRONG.** The parenthesis *"turning it off blind, as leaving_home does, is safe
+    either way"* has been falsified: a blind off aimed at a set that HA reads `off` is exactly
+    the case in which the TV came ON (REQ-HOUSE-026, three measured occurrences). Blind
+    commands were assumed harmless; they are not, for this device. The reliability question
+    itself is now Keith's stated decision trigger — see REQ-HOUSE-026, acceptance test A2.
 
 ### REQ-HOUSE-017 — Watchdog reports rooms left motion-blind when a gang cut orphans battery sensors (stub — wording awaiting Keith)
 
@@ -4378,6 +4422,334 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      — the gang/Thread-router mechanism — and REQ-HOUSE-015), and this interaction is either
      observed and handled or shown to be unreachable.
 
+### REQ-HOUSE-026 — Leaving home must never leave the TV switched ON; if the house cannot tell whether the TV is on, the TV comes out of the departure altogether — [OPEN DEFECT, STATED 2026-08-11; INVESTIGATION IN FLIGHT — NOT YET FIXED]
+
+- **Stated:** 2026-08-11, Keith, **verbatim**: *"there was another thing too, in the leaving
+  home protocol, the TV always switches on. Partly because it is on off settings most of the
+  time. If HA is unable to tell if the TV is on or off, please leave it out of the leaving
+  home protocol."* He asked for the full pipeline, not a note — *"Please check the codes, test
+  and review them"* (the same sentence covers REQ-HOUSE-027).
+- **Behaviour:** Telling the house you are leaving must never end with the television
+  switched on. That is the whole of the requirement's floor and it holds regardless of how it
+  is achieved.
+  **Above that floor Keith stated a decision RULE, and it is conditional on a question that
+  is still open — record the condition, not a presumed answer:**
+  - **If Home Assistant CAN reliably tell whether the TV is on or off**, the TV stays in the
+    departure and must be switched **off** with the lights — REQ-HOUSE-016 stands unchanged.
+  - **If Home Assistant CANNOT reliably tell**, the TV is **removed from the leaving-home
+    protocol entirely**. Not made conditional, not retried, not moved to another command —
+    removed. That is Keith's instruction in his own words.
+
+  **The trigger for the rule is therefore a capability question about the samsungtv
+  integration, and nobody has answered it yet.** Until it is answered, this requirement is
+  open and REQ-HOUSE-016 is under review rather than superseded.
+  **What must NOT happen:**
+  - **The departure must not wake the television.** A TV woken by the leaving-home command in
+    an empty flat is worse than a TV left alone: it burns, and it is a bright optical source
+    in the living-room camera's field of view, which is the arrival trigger — so a wake can
+    also false-fire the coming-home welcome and disarm House Away (REQ-HOUSE-005, and the
+    2026-08-04 reviewer note under REQ-HOUSE-016 predicted exactly this class of event).
+  - **Nothing may be built that CONDITIONS on `media_player.tv` state** while the reliability
+    question is open — that caution has stood since 2026-08-04 (REQ-HOUSE-016 open question 3)
+    and this report is a reason to keep it, not to drop it.
+  - **The stale twin must not be wired in.** `media_player.tv_65_oled` is a dead `dlna_dmr`
+    duplicate of the same set and must never be used as a control target. It may be **read**
+    as corroborating evidence during this investigation (see below) — that is not the same as
+    wiring it.
+  - **The media step must never be able to stall or abort a departure.** It carries
+    `continue_on_error: true` today; whatever replaces it must be at least as safe, because
+    the steps after it close the living-room blind and arm House Away.
+  - **No new "fix" may quietly widen scope.** Adding the TV to the 5-minute away sweep, or to
+    the coming-home routine, is still out of scope by design (REQ-HOUSE-016) and would need
+    Keith's word, not an implementer's judgement.
+- **What was actually measured, 2026-08-11 (evidence, not diagnosis — the mechanism is
+  ha-analyst's to establish):**
+  - **The defect is real and reproduced three times.** Of the **7 departures since the TV
+    joined HA on 2026-08-04**, three were followed by the TV going `on` with no human near it:
+
+    | `script.leaving_home` start (local) | run length | what the TV did |
+    |---|---|---|
+    | 2026-08-04 21:03:52 | 7 s | **`on` at 21:04:18** — 26 s after the run — and **stayed on 59 minutes**, to 22:02:58. House Away was armed 21:03:59 and disarmed 21:15:52, so the set burned in a flat that HA believed empty |
+    | 2026-08-05 08:20:53 | 60 s | no change (TV `off` before and after) |
+    | 2026-08-06 08:21:33 + 08:21:47 | 10 s / 3 s | `unavailable` 08:21:50 → **`on` 08:21:55** → `off` 08:22:02 |
+    | 2026-08-07 11:39:58 | 22 s | no change |
+    | 2026-08-07 17:01:57 + 17:02:10 | 7 s / 2 s | no change |
+    | 2026-08-09 10:42:09 + 10:42:28 | 7 s / 7 s | no change |
+    | 2026-08-11 08:14:43 | **78 s** | **`on` at 08:16:20**, `off` at 08:17:20 — and it was not alone: the dead twin `media_player.tv_65_oled` came up `unavailable → unknown → idle` at **08:16:02**, and `media_player.jbl_bar_300mk2` went **`playing` at 08:16:10** |
+
+  - **Three independent entities woke in eighteen seconds on 2026-08-11** — the twin, the
+    soundbar, then the TV. Whatever happened, it was the set's whole AV chain coming up, not a
+    reporting artefact in one integration.
+  - **The 2026-08-11 departure took 78 seconds, and about 75 of them are unaccounted for
+    between the lights and the blind.** The last light went off at 08:14:46; the next step in
+    the script to leave a trace, `script.lr_zip_close`, did not run until **08:16:01**. The
+    only step between them is the `media_player.turn_off` on `media_player.tv`. Six other
+    departures completed in 2–22 s. **This is an observation with an obvious suspect, and it
+    is deliberately not being called a diagnosis here.**
+  - **"Always" is Keith's word and HA's record says 3 of 7** — put to him as open question 4
+    rather than corrected behind his back. HA only records what the integration reports; a
+    wake shorter than a poll interval would leave no row at all, so the record is a floor, not
+    a count.
+  - Live read 2026-08-11 23:0x: `media_player.tv` = `off` (last changed 22:50:30 local),
+    `media_player.tv_65_oled` = `unavailable`, `remote.tv` present and mirrored the TV's `on`
+    at 08:16:20.
+- **Why / trade-offs:**
+  1. **The standing caution of 2026-08-04 was well founded, and this is the same underlying
+     problem arriving from the opposite direction.** On day one the entity read `off` from
+     20:32 while Keith was believed to be watching — *HA's model said off, the set was on*.
+     Today's report is *HA commands off, the set comes on*. Both are one fault: **Home
+     Assistant's picture of this television's power state does not match the set's.** The
+     2026-08-04 note said not to condition on `media_player.tv` until those reads were
+     explained; they never were, and this entry is the bill for that. Anyone tempted to close
+     REQ-HOUSE-016 open question 3 as stale should read this paragraph first.
+  2. **Keith's own explanation is worth preserving because it is a user-side theory that fits
+     the evidence:** *"Partly because it is on off settings most of the time"* — i.e. the set
+     spends most of its life in a standby state that HA reads as `off`, and an off command
+     aimed at something already off is exactly the situation in which a power command behaves
+     as a toggle. He is describing a toggle, in household words.
+  3. **The accepted cost of the removal branch, stated plainly so nobody re-litigates it
+     later:** if the TV comes out of the leaving-home protocol, a television genuinely left on
+     stays on for the whole departure — nothing else sweeps it (REQ-HOUSE-016 kept the TV out
+     of the away backstop deliberately, because a kid at home may be watching). Keith has
+     chosen "leave it alone" over "wake it by accident", and given that a wake costs 59
+     minutes of an empty flat's TV plus a possible false arrival, that is a coherent trade.
+  4. **Removing the TV would not roll REQ-HOUSE-016 back to nothing** — the requirement Keith
+     stated on 2026-08-04 ("add it to the leaving home automation, to turn it off") would
+     become **blocked on hardware/integration capability**, not withdrawn. If the samsungtv
+     integration or the TV's settings later give a reliable read, it comes back.
+- **Delivered by:** **nothing yet — this requirement is not implemented.** The components in
+  play, for the investigation to work against:
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `script.leaving_home` | Leaving Home | carries the step under review: `media_player.turn_off` on `media_player.tv`, `continue_on_error: true`, positioned after the 32-light sweep and before `script.lr_zip_close` — REQ-HOUSE-016 |
+  | `media_player.tv` | TV | the real set (platform `samsungtv`, `device_class: tv`, supported_features 24509). **The entity whose reliability is the open question** |
+  | `remote.tv` | TV | samsungtv companion remote; not used by any requirement today, but it mirrored the 08:16:20 wake and is therefore evidence |
+  | `media_player.tv_65_oled` | TV 65" OLED | the stale `dlna_dmr` twin. **Not wired, must not be wired** — but its 08:16:02 wake is independent corroboration |
+  | `1786026600001` | House - Coming home welcome (LR camera) | the rule a TV wake can false-fire (REQ-HOUSE-005) |
+
+- **Status:** **Active — OPEN, investigation in flight** (stated 2026-08-11; ha-analyst
+  engaged the same evening). No config change has been made. REQ-HOUSE-016 remains Active but
+  under review — see its heading.
+- **Acceptance tests** (all currently **UNRUN**):
+  - **A1 — the negative test, and it is the load-bearing one. Running `script.leaving_home`
+    must NEVER result in the TV being ON.** Over **5 consecutive real departures**, in the
+    **10 minutes** following each run: `media_player.tv` records **zero** `on` rows,
+    `remote.tv` records zero `on` rows, `media_player.tv_65_oled` does not leave
+    `unavailable`, and `media_player.jbl_bar_300mk2` does not enter `playing`. Any one of
+    those four is a FAIL. (The three companions are in the test because on 2026-08-11 they
+    moved first — testing `media_player.tv` alone would have a 14-second blind spot.)
+  - **A2 — the capability question the whole rule hangs on: can HA tell whether this TV is on
+    or off?** Over **≥5 days of ordinary use**, at **≥10 sampled moments** spread across
+    evenings and daytime, `media_player.tv`'s state is compared against ground truth (Keith
+    saying so, or the set's own screen). **Any single mismatch = UNRELIABLE = the removal
+    branch fires.** Pass requires 10 for 10. The 2026-08-04 day-one read (`off` from 20:32
+    while believed watching) already counts as one recorded mismatch and must be re-tested,
+    not assumed cured.
+  - **A3 — the positive branch, attemptable ONLY if A2 passes.** With the TV genuinely on and
+    confirmed on, a departure leaves it `off` within 60 s, and it stays `off` for 10 minutes.
+  - **A4 — the removal branch, attemptable only if A2 fails.** `media_player.tv` and
+    `remote.tv` appear **nowhere** in `scripts.yaml` or `automations.yaml` (grep, zero hits);
+    a departure completes with the TV untouched; REQ-HOUSE-016 is re-statused
+    `Superseded by REQ-HOUSE-026` with a standalone restatement of what survives.
+  - **A5 — the departure must not be slowed by the TV step.** `script.leaving_home` completes
+    within **20 s** of its start, and `input_boolean.house_away` goes `on` in the same run, on
+    5 consecutive departures. *(Scribe-derived from the 78 s measurement above, NOT stated by
+    Keith — see open question 5.)*
+- **Open questions:**
+  1. **The rule's own trigger is unanswered: is `media_player.tv` reliable?** That is A2, and
+     until it returns a verdict neither branch of Keith's rule can be executed. Close-out: A2
+     completes and Keith is told which branch fired.
+  2. **Would a narrower fix satisfy him, or did he mean removal literally?** Two candidates
+     exist that are not "remove": (a) send the off only when HA reads the TV `on` — but that
+     **conditions on the state the caution forbids**, so it is self-defeating unless A2 passes
+     first; (b) use a discrete power-off command rather than a power key, if the integration
+     or the set exposes one. **Neither is recorded as agreed.** Close-out: Keith is shown the
+     options and either picks one or confirms plain removal.
+  3. **REQ-HOUSE-016's own two older open questions are now evidence-bearing and must not be
+     closed casually.** The stale twin `media_player.tv_65_oled` was going to be offered for
+     deletion — **do not delete it while this investigation runs**, it is the independent
+     witness that woke at 08:16:02. And the "should the TV join the away sweep?" question now
+     has a concrete argument on each side: a sweep would have ended the 59-minute burn of
+     2026-08-04, but a sweep that toggles is a sweep that wakes it every five minutes.
+     Close-out: both are put to Keith **after** A2 returns.
+  4. **"Always" versus 3 of 7.** Keith says the TV *always* switches on; HA's recorder shows
+     it on 3 of the last 7 departures. He may be seeing wakes too short for HA to record, or
+     wakes on departures made another way. Close-out: the numbers are put to him and he says
+     whether it matches what he sees at the set.
+  5. **The 78-second departure is unexplained and was never reported by Keith.** Six other
+     departures took 2–22 s. If the media step really is blocking for ~75 s, then for that
+     whole time the blind is still open and House Away is not armed — a person who walks out
+     on the command's completion is fine, but a person who walks out on the *lights going out*
+     leaves an unarmed house behind them. Close-out: ha-analyst explains the gap, and Keith is
+     asked whether A5's 20 s budget is a requirement or a scribe's invention.
+
+### REQ-HOUSE-027 — Leaving home must switch ALL the fans off — [STATED 2026-08-11; REVERSES THE DELIBERATE FAN EXCLUSION OF 2026-08-02; NOT YET BUILT]
+
+- **Stated:** 2026-08-11, Keith, **verbatim**: *"another thing about the leaving home protocol
+  is that the fans are not triggered to be off-ed. Please check the codes, test and review
+  them."* Scope asked and **answered by Keith the same day, verbatim**: *"all fans should turn
+  off when the leaving home command is given."*
+- **THIS REVERSES A DELIBERATE DECISION, AND THE REVERSAL IS THE POINT OF THIS ENTRY.** The
+  fans were not forgotten. They were excluded on purpose on **2026-08-02**, on the day the
+  command was written, and the exclusion has been restated in the config and in this register
+  every time either was touched since. **The original words, quoted exactly:**
+  - `script.leaving_home`'s own `description:`, written in commit `418dd81` (2026-08-02
+    22:35:47 +0800) and still present in `scripts.yaml` today, unchanged in this respect:
+    *"Deliberately NOT touched: the \*\_power wall gangs (cutting them makes smart devices
+    unavailable), every unrenamed aqara_wall_switch_h1_pro_\* gang (the 2026-07-26 rename
+    walkaround is unfinished, so their loads are unknown -- add confirmed dumb-load gangs once
+    it resumes), **all fans (kids may be sleeping under one)**, the BR2 kids' spots, guest mode
+    (a multi-day state that outlives one departure), and camera/voice hardware."*
+  - The same commit's message: *"Untouched by design: \*\_power gangs, unrenamed h1_pro gangs
+    (loads unknown until the rename walkaround resumes), **fans**, BR2 kids' spots, guest
+    mode."*
+  - REQ-HOUSE-004's **Why / trade-offs**, unchanged since backfill: *"Away can be armed with
+    kids asleep at home — the fan/BR2 exclusions exist exactly for that; the away defences
+    (REQ-HOUSE-008/009) carry the same exclusions."*
+
+  **Keith is overriding that decision as of 2026-08-11.** REQ-HOUSE-004 has NOT been rewritten
+  to pretend it always said so — it carries a dated amendment pointing here, and its original
+  exclusion text stands as written. Whoever wrote the exclusion had a reason, and the next
+  person needs to see both the reason and the day it was overruled.
+- **Behaviour:** When you tell the house you are leaving, every fan in the house switches off,
+  along with the lights. **All of them, unconditionally — no room is exempt and no type of fan
+  is exempt.** That is Keith's instruction in his own words and it is deliberately not
+  softened here.
+  **What must NOT happen:**
+  - **No power gang may be cut to achieve this.** Keith reversed the *fan* exclusion; he said
+    nothing about the gangs, and the gang exclusion of 2026-08-02 stands for the reason it was
+    written — cutting a `*_power` gang makes the smart devices behind it `unavailable`, and in
+    several rooms those devices are the Thread routers that keep the motion sensors alive
+    (REQ-HOUSE-015, REQ-HOUSE-002). The **study fan has no controllable entity at all** — it
+    is a dumb motor behind `light.study_fan_power` — so it is **out of reach of this
+    requirement by construction**, not by exemption. Same for anything behind
+    `light.br2_fan_power`.
+  - **The BR2 kids' spots stay excluded.** They were named separately in the 2026-08-02
+    exclusion and Keith reversed the fans only. `light.br2_strip_wardrobe` is already in the
+    departure sweep; `light.br2_spot_*` are not, and nothing here changes that.
+  - **An unavailable fan must never abort the departure.** `fan.kitchen_yard_fan` has been
+    `unavailable` at **every one of the last 8 departures** and is `unavailable` now. The new
+    step must carry `continue_on_error: true` — the steps after it close the living-room blind
+    and arm House Away, and REQ-HOUSE-004 already records that an aborting step there is the
+    worst failure this script has.
+  - **This is the leaving direction only.** Nothing here says the fans come back on when you
+    arrive — see open question 1.
+- **Evidence that he is right, verified in the working tree and the recorder 2026-08-11:**
+  - **`script.leaving_home` contains no `fan.` action of any kind.** Its sequence is six
+    steps: movie mode off, two timer cancels, a 32-entity `light.turn_off`, the TV
+    `media_player.turn_off`, `script.lr_zip_close`, House Away on. There is no fan step to be
+    broken — the behaviour has simply never existed. (Contrast `script.good_night`, which has
+    had a `fan.turn_off` over four fans since 2026-08-02.)
+  - **Fans have measurably been left running through departures.** Across the last 8
+    departures: the **living-room fan was `on` at 5 of them** (2026-08-04 08:18, 2026-08-04
+    21:03, 2026-08-07 11:40, 2026-08-07 17:02, 2026-08-09 10:42); the **master-bedroom fan was
+    `on` at the 2026-08-11 08:16 departure** and was still `on` when this entry was written
+    ~15 hours later; the **BR2 fan was `on` at the 2026-08-04 21:03 departure**.
+  - **A related gap that Keith did NOT report and that this requirement does not by itself
+    close: the fan LIGHT KITS are missing from the departure too.** Four ceiling fans carry a
+    light kit exposed as a separate `light.*` entity, and **none of the four appears in
+    `script.leaving_home`'s 32-light list** — although `script.good_night` does switch them
+    off. `light.master_bedroom_master_bedroom_fan` has been continuously `on` since before
+    2026-08-10 00:00, straight through the 2026-08-11 departure and away window. REQ-HOUSE-004
+    says the command "switches off every named room light"; for these four lights that has
+    never been true. Recorded as open question 2 — it is a light, not a fan, so it is not
+    covered by "all fans" and must not be smuggled in as if it were.
+- **Why / trade-offs:**
+  1. **Keith's reason, as given:** the fans are simply not being switched off and he wants
+     them off. He did not argue the 2026-08-02 rationale; he overrode it.
+  2. **NAMED RISK, ACCEPTED BY KEITH 2026-08-11 — the original hazard is physical and has not
+     gone away.** The exclusion existed because **House Away can be armed with children asleep
+     at home** — that is the same reasoning that keeps the BR2 spots and the TV out of the away
+     defences, and it is not a stale note: at the 2026-08-11 departure the **master-bedroom
+     fan was running**, and at the 2026-08-04 21:03 departure the **BR2 (kids') fan was
+     running**. Under this requirement both would have been switched off by a departure.
+     Keith's "all fans" is an instruction, and it is recorded as accepted risk rather than
+     deleted — but note honestly that it is a general instruction, not evidence that he
+     weighed this specific case. **Anyone implementing this should make sure he has heard the
+     sentence "this switches the fan off above a sleeping child in BR2 or MBR when you leave"
+     before it ships.**
+  3. **A second consequence he has not been asked about: the away defences carry the same
+     exclusion.** The 5-minute away backstop (REQ-HOUSE-008) sweeps lights only and names fans
+     among its deliberate exclusions. So after this change a fan switched on *after* departure
+     — by a hub rule, by a person at home, or by a device relighting itself — would not be
+     swept. The departure gets tidier; the away period does not. See open question 3.
+  4. **`script.good_night` is the design precedent and it is deliberately NARROWER than what
+     Keith has just asked for.** Good night switches off four fans (LR, living balcony, BR3,
+     yard) and explicitly leaves the bedroom fans alone — *"Bedroom fans and lights (MBR, BR2)
+     are untouched - people are sleeping under them."* **Leaving home will now be broader than
+     good night.** That asymmetry is correct — you are out of the house in one case and in bed
+     in the other — but it will look like an inconsistency to the next reader, so it is
+     written down here on purpose.
+- **Delivered by:** **nothing yet — this requirement is not implemented.** The components in
+  play:
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `script.leaving_home` | Leaving Home | the command that must gain a `fan.turn_off` step — REQ-HOUSE-004 |
+  | `script.good_night` | Good Night | the existing `fan.turn_off` precedent (4 fans, `continue_on_error: true`) — REQ-HOUSE-006 |
+  | `fan.living_room_living_room_fan` | Living Room Fan | in scope |
+  | `fan.living_room_living_balcony_fan` | Living Balcony Fan | in scope |
+  | `fan.master_bedroom_master_bedroom_fan` | Master Bedroom Fan | in scope — **newly in scope by the 2026-08-11 reversal**; not in `good_night` |
+  | `fan.master_bedroom_master_balcony_fan` | Master Balcony Fan | in scope — **newly in scope**; not in `good_night` |
+  | `fan.bedroom_2_bedroom_2_fan` | Bedroom 2 Fan | in scope — **newly in scope**; not in `good_night`; the kids' fan the exclusion was written for |
+  | `fan.bedroom_3_bedroom_3_fan` | Bedroom 3 Fan | in scope |
+  | `fan.kitchen_yard_fan` | Yard Fan | in scope — but `unavailable` at all 8 recent departures and `unavailable` now; see open question 4 |
+  | `light.study_fan_power` | Study Fan Power | **NOT a target** — the study fan is a dumb motor behind this gang and has no fan entity; switching it would be a gang cut |
+  | `light.br2_fan_power` | Bedroom 2 Fan Power | **NOT a target** — same reason |
+
+- **Status:** **Active — OPEN, not built** (stated 2026-08-11; scope confirmed by Keith
+  2026-08-11; ha-analyst engaged the same evening). `script.leaving_home` is unchanged.
+- **Acceptance tests** (all currently **UNRUN**; the enumeration IS the test — a fan missing
+  from this list is a fan that stays on when Keith leaves):
+  - **B1 — exhaustive scope test.** After `script.leaving_home` completes, **every one of these
+    seven entities reads `off` or `unavailable`**:
+    `fan.living_room_living_room_fan`, `fan.living_room_living_balcony_fan`,
+    `fan.master_bedroom_master_bedroom_fan`, `fan.master_bedroom_master_balcony_fan`,
+    `fan.bedroom_2_bedroom_2_fan`, `fan.bedroom_3_bedroom_3_fan`, `fan.kitchen_yard_fan`.
+    Any `on` is a FAIL. The test must be re-derived from a live `fan.*` enumeration each time
+    it is run, and **a fan present live but absent from this list is itself a FAIL** — that is
+    how "all fans" is kept true as the house changes.
+  - **B2 — an unavailable fan must not break the departure.** With `fan.kitchen_yard_fan`
+    `unavailable` (its normal condition), a departure still reaches its end:
+    `input_boolean.house_away` goes `on` and `script.lr_zip_close` runs, in the same run.
+  - **B3 — no gang is cut.** Across the run, `light.study_fan_power` and `light.br2_fan_power`
+    do not change state, and no `*_power` entity changes state. Any change is a FAIL.
+  - **B4 — nothing else regresses.** The 32 lights of the existing sweep still go `off`, and
+    REQ-HOUSE-026's A1 (the TV must not end up `on`) still holds on the same run.
+  - **B5 — the fan light kits are NOT silently included.** Until open question 2 is answered,
+    a fan's light kit going off is not a pass condition and not a failure — it is recorded and
+    reported, so the decision is Keith's rather than a side effect.
+- **Open questions:**
+  1. **Do the fans come back ON at coming home? NOT ANSWERED — do not infer it.** Keith
+     specified the leaving direction only, and the same is true of every other thing the
+     departure switches off: `script.coming_home` restores none of them. Close-out: Keith says
+     whether arriving home should restore any fan, and if so which.
+  2. **The four fan LIGHT KITS — in or out?** `light.living_room_living_room_fan`,
+     `light.living_room_living_balcony_fan`, `light.bedroom_3_bedroom_3_fan`,
+     `light.kitchen_yard_fan` (and the MBR/BR2 fan lights) are lights, not fans, so "all fans"
+     does not reach them; but they are room lights that a departure claims to switch off and
+     does not, and `light.master_bedroom_master_bedroom_fan` has demonstrably burned through a
+     departure and an away window. Close-out: Keith says whether the departure's light sweep
+     should include the fan light kits (`good_night` already includes four of them).
+  3. **Should the 5-minute away backstop sweep the fans too?** It excludes them today for the
+     same 2026-08-02 reason Keith has now overruled for the departure. He was not asked.
+     Close-out: Keith answers; until then REQ-HOUSE-008 is unchanged and a fan started after
+     departure stays on.
+  4. **What is the "Yard Fan", and is it something that ought to run continuously?** This is
+     the one device the accepted-risk note above cannot cover, because Keith has not been shown
+     it: `fan.kitchen_yard_fan` / `light.kitchen_yard_fan` have been `unavailable` across every
+     recent departure and the whole audit window, so nobody knows whether it is a comfort fan
+     or an extract/ventilation fan — and an extract fan is exactly the kind of thing a blanket
+     "all fans off" should not silently stop. In practice the instruction is moot while the
+     entity is unavailable. Close-out: the device is identified and Keith confirms it is in
+     scope, or it is recorded as an exception with his words.
+  5. **Why has the yard fan been unavailable so long?** It is `unavailable` at all 8
+     departures examined and now. Whether that is a dead device, a cut gang, or Matter/Thread
+     degradation (REQ-HOUSE-015, REQ-HOUSE-024 open question 3) is unknown. Close-out: it is
+     diagnosed, or Keith says it is decommissioned and it leaves the B1 enumeration by his
+     word.
+
 ---
 
 ## Traceability table
@@ -4389,6 +4761,17 @@ below were cleaned up on 2026-08-07 (review fixes F6/F7), and the four automatio
 the same day left no new orphans. The 26 ids in `automations.yaml` and the 26 live
 automations match exactly, and **no alias has drifted since the 2026-08-07 sweep** —
 re-confirmed on 2026-08-11.
+
+**Record pass, 2026-08-11 (REQ-HOUSE-026, REQ-HOUSE-027): NO config changed — no automation,
+script or helper was touched, and no row in this table gained or lost an id.** Both new
+requirements are **stated and unbuilt**, and both land on `script.leaving_home`, which is why
+its row below carries them and no automation row does. Two things a reader of this table
+should take from that pass, because they are gaps in behaviour rather than in wiring:
+- **`script.leaving_home` has no `fan.` action at all** — it never has. Seven fan entities
+  exist; the departure touches none of them (REQ-HOUSE-027).
+- **The departure's TV step has been observed turning the TV ON** — 3 of the 7 departures
+  since 2026-08-04, once for 59 minutes with House Away armed (REQ-HOUSE-026). REQ-HOUSE-016
+  is consequently marked under review in its heading.
 
 **Movement in `7d149b9..ad16485` (the 2026-08-11 sync): TWO config commits, both
 `automations.yaml` only — `4c56e0b` (23:01:14 +0800, +234/−36) and `ad16485` (23:15:14,
@@ -4625,9 +5008,9 @@ appears in the live state list, so nothing is orphaned there either.
 
 | Entity | Alias | Serves |
 |---|---|---|
-| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`** — it cancelled four from `441ebf6` to 2026-08-07), REQ-MT-003 (Down 1 in the cut), REQ-HOUSE-016 (TV off). **Its `timer.cancel` is step 2 of 6 and carries no `continue_on_error`, so a stale timer reference here aborts the whole departure — this script must be edited BEFORE any timer helper is deleted** |
+| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`** — it cancelled four from `441ebf6` to 2026-08-07), REQ-MT-003 (Down 1 in the cut), REQ-HOUSE-016 (TV off). **NEW 2026-08-11, both OPEN and NEITHER BUILT — the script is unchanged: REQ-HOUSE-026** (its `media_player.turn_off` step has been observed **waking** the TV — 3 of 7 departures, once for 59 min in an away flat — and Keith has ruled the TV comes out of the departure if HA cannot tell whether it is on) and **REQ-HOUSE-027** (it must gain a `fan.turn_off` over **all seven** fans; it has no `fan.` action of any kind today, and the living-room fan was left running through 5 of the last 8 departures). **Its `timer.cancel` is step 2 of 6 and carries no `continue_on_error`, so a stale timer reference here aborts the whole departure — this script must be edited BEFORE any timer helper is deleted**. **A second sequencing caution for the two new changes: the fan step must carry `continue_on_error: true` (the yard fan is permanently `unavailable`), and the 2026-08-11 departure took 78 s with ~75 s unaccounted for around the TV step — a slow or blocking step here delays closing the blind and arming House Away** |
 | `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`**), REQ-MT-003 (pair-feeds-pair Down 1 cleanup). Same `continue_on_error` caveat |
-| `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004 |
+| `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004, REQ-HOUSE-027 (**reference only, not a target of the change**: it is the existing `fan.turn_off` precedent — 4 fans + 4 fan light kits, `continue_on_error: true` — and it is deliberately NARROWER than the departure will be, because it leaves the MBR/BR2 bedroom fans running over sleepers) |
 | `script.restore_power` | Restore Power | REQ-HOUSE-002 (incl. CT gangs since `389fe7a`), REQ-HOUSE-009, REQ-HOUSE-010, REQ-MT-003 |
 | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009, REQ-MT-003 (all-three-downs rejoin wait) |
 | `script.power_cycle_mbr_downs` | Power Cycle MBR Downlights | REQ-HOUSE-009 |
@@ -4644,5 +5027,7 @@ appears in the live state list, so nothing is orphaned there either.
 | `binary_sensor.house_activity` | House Activity (template, configuration.yaml) | REQ-HOUSE-009 |
 | `light.kitchen_strip_1`, `light.kitchen_strip_2` | Kitchen Strip 1 / 2 | REQ-HOUSE-018 — presence proxy for the out-of-HA kitchen FP2; behavioural weight as a SIGNAL, read by REQ-KITCHEN-001/002 |
 | `light.pl_strip` | Private Lift Strip | REQ-HOUSE-018 — presence proxy for the out-of-HA PL FP2; **consumed by nothing today** (no automation or script reads it; it is only a target of the leaving-home/good-night/away-sweep off-lists) |
+| `fan.living_room_living_room_fan`, `fan.living_room_living_balcony_fan`, `fan.master_bedroom_master_bedroom_fan`, `fan.master_bedroom_master_balcony_fan`, `fan.bedroom_2_bedroom_2_fan`, `fan.bedroom_3_bedroom_3_fan`, `fan.kitchen_yard_fan` | Living Room / Living Balcony / Master Bedroom / Master Balcony / Bedroom 2 / Bedroom 3 / Yard Fan | REQ-HOUSE-027 (**the complete in-scope list for "all fans", enumerated as at 2026-08-11 — a fan that appears live and not here is a defect in this row**), REQ-HOUSE-006 (four of them, via `good_night`). `fan.kitchen_yard_fan` is `unavailable` and has been at all 8 recent departures. **NOT fans and NOT targets:** the study fan (dumb motor behind `light.study_fan_power`) and anything behind `light.br2_fan_power` — reaching them means cutting a gang, which REQ-HOUSE-004 forbids |
+| `media_player.tv` (+ `remote.tv`, and the dead twin `media_player.tv_65_oled`) | TV / TV / TV 65" OLED | REQ-HOUSE-016 (the departure's `media_player.turn_off` target), **REQ-HOUSE-026 — the entity whose state reliability is now a stated decision trigger. Do NOT condition anything on `media_player.tv`, and do NOT delete the twin while the investigation runs: its 2026-08-11 08:16:02 wake is the independent witness.** `remote.tv` is wired to nothing but mirrored the same wake |
 | `sensor.bukit_merah_2hr_forecast`, `sensor.singapore_rain_status` | NEA weather sensors (configuration.yaml) | REQ-BR3-001 (darkness gate) |
 | `sensor.singapore_psi_central` | Singapore PSI Central (REST sensor, configuration.yaml) | (unmapped — informational only; no automation, script, or requirement reads it. Open question for Keith: was PSI meant to gate anything — e.g. closing the zips or a haze alert — or is dashboard display the whole intent?) |
