@@ -67,6 +67,15 @@ retired-automations subtable — deleted automations move there, never silently 
   the dumb LED switch ON and the room lights up — even in broad daylight — and stays lit
   until half an hour of no movement (three warning flashes, half a minute of grace, then
   everything off) or until you press the LED off yourself.
+- **arming (a long visit)** — the hand gesture that asks for the exception, and Keith
+  stated it in full on 2026-08-11 (REQ-HOUSE-025). **If the LED is off, press it on: one
+  press.** **If the house has already switched the LED on for you, press it off and then
+  on again: two presses** — that is the intended action, not a workaround, and the first
+  press does not darken the room (the release aborts if the LED is back on within 8
+  seconds). Arming also **lights the rest of the room** at the brightness and warmth for
+  the time of day. **Arming is a human act only** — no camera, no motion sensor and no
+  script can do it. Pressing the LED **off** is the opposite gesture: it ends the long
+  visit and switches every light in the room off.
 - **override timer — DEAD MECHANISM, do not rebuild it.** Until 2026-08-07 each toilet
   ALSO had a second, opposite timer: a *latch* (LED pressed ON) said "do not switch my
   lights OFF", while an *override timer* (lights switched OFF by hand) said "do not switch
@@ -2811,7 +2820,9 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      cap on every aborted warning and turn it into a soft one. **One counter-intuitive
      point that must be told to occupants:** during a long visit the LED is already ON, so
      the abort gesture is **off then on**, two presses, not one — a single press-off is the
-     latch's "I am done" release and darkens the room *faster*.
+     latch's "I am done" release and darkens the room *faster*. **Keith stated the same
+     off-then-on gesture himself for ARMING on 2026-08-11 (REQ-HOUSE-025), so it is
+     understood and accepted; whether it reliably takes is a separate, open defect.**
   2. ~~**Does the catch-all fire THROUGH an active hold and an active override?**~~
      **ANSWERED by Keith himself, twice.** It fires through a hold (2026-08-06), and on
      2026-08-07 he confirmed it stays **ungated** — firing with no override active at all
@@ -3111,12 +3122,18 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      other mechanism, which suggested the feature was not discoverable. On 2026-08-07 he
      then wrote the arming gesture into his own requirement — *"we use the human manually
      triggering the dumb LED light ON as an indication that the user wants to override the
-     baseline automation"* — so he clearly knows the gesture now. **What is NOT closed is
+     baseline automation"* — so he clearly knows the gesture now. **What was NOT closed was
      whether it is usable in daylight:** because HA keeps switching the LED on during short
      visits (his decision 5), arming a long visit by day is a TWO-press gesture, off then
      on, since his first press is a release that darkens the room. He chose that knowingly.
-     Close-out: after a week, confirm with him whether the two-press daytime arm is
-     acceptable in practice, or whether he would rather HA stopped driving the LED.
+     **CLOSED YES, 2026-08-11 (REQ-HOUSE-025).** Keith restated the requirement unprompted
+     and specified the gesture himself, both cases: *"if the LED is on, the user will off it,
+     then on it to trigger the override. If the LED is off due to the timing, the user just
+     need to trigger it on."* He knows it, uses it, and does not want HA to stop driving the
+     LED. **Consequence for anyone diagnosing a failure: "he probably only pressed once" is no
+     longer an available explanation** — and there IS a live failure to diagnose, the
+     master-toilet arm defect of 2026-08-11 (REQ-HOUSE-025 open question 1), which is a
+     separate, mechanical problem and not a discoverability one.
   2. **The CT gang walkaround** (above) — needed before the ghost escalation can cover the
      CT. **STILL OPEN, unchanged.**
   3. **What is "CT_Down_3"? — STILL OPEN, carried forward, unanswered by Keith.** He has
@@ -3221,6 +3238,14 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      day. What keeps it cheap is the latch's re-arm guard: if the LED is back on at the
      8-second mark the release aborts outright, so the press-off costs about a one-second
      LED blink.
+     **CONFIRMED BY KEITH 2026-08-11 (REQ-HOUSE-025), and this changes how failures must be
+     diagnosed.** He restated the requirement in full and specified the two-press arm himself
+     — *"if the LED is on, the user will off it, then on it to trigger the override"* — as the
+     intended user action, not as a complaint. The decision stands, the cost is accepted
+     knowingly and with four days' use behind it, and **the two-press gesture is no longer a
+     candidate explanation for an "it did not arm" report.** Note that there IS such a report
+     open: the master-toilet arm failed three times on 2026-08-11 (REQ-HOUSE-025 open
+     question 1), cause unknown.
   6. **A voice or whole-room off cancels the override** — a new sixth rule per room. The
      latch's own release branch cannot serve this, because its ownership guards exist
      precisely to reject voice, script and sweep offs and must keep doing so. Without this
@@ -3817,14 +3842,249 @@ decode to creation dates — only UI-created ids carry a real timestamp.
 
 ---
 
+### REQ-HOUSE-025 — Arming a long visit: the gesture Keith actually uses, and what must happen when it takes — [CONFIRMED 2026-08-11; ARMING DEFECT OPEN IN THE MASTER TOILET]
+
+- **Stated:** 2026-08-11, Keith, **verbatim and in full**: *"if the LED is on, the user will
+  off it, then on it to trigger the override. If the LED is off due to the timing, the user
+  just need to trigger it on, and the override should kick in. In addition to the override,
+  once it is triggered, the rest of the toilet lights should come on too, depending on the
+  time of the day, it will provide supplementary lighting. as for turning it off, there is a
+  physical trigger of turning the LED off. that should turn off all lights, if not, i believe
+  we have a catch all automation that turns the lights off after a long period of no motion
+  detection."*
+- **What set it off, and it matters for how this entry must be read:** he said this while
+  **reporting a failure** — on 2026-08-11 the hand LED arm did not take in the **master
+  toilet** on two occasions, morning and evening, and he had to arm the override from the
+  Home Assistant app instead. So this is a restatement of the requirement *against* a live
+  defect, not a change of mind. **The requirement is unchanged; the implementation is not
+  currently honouring it in the master toilet.** The defect is recorded under **Open
+  questions, item 1**, and it is deliberately left **unattributed** — root-cause work was in
+  flight with ha-watchdog / ha-tester / ha-reviewer at the time of writing, and this register
+  does not guess.
+- **Behaviour:** You turn a toilet's wall LED switch on by hand and the room is yours for as
+  long as you need it. If the LED is off when you get there, **one press is the whole
+  gesture**. If the house has already switched the LED on for you, **you press it off and
+  then on again** — two presses — **and that is the intended action, not a workaround**.
+  Either way the rest of that room's lights come on with it, at a brightness and warmth that
+  suit the time of day, so the room is properly lit rather than merely held. When you have
+  finished you press the LED off and every light in the room goes off. If you never press it
+  off — or the press does not take — the house switches the lights off by itself after a long
+  spell with no movement, giving three warning flashes first.
+  **What must NOT happen:**
+  - **The first press of a two-press arm must not be taken as "I am leaving".** The release
+    leg waits 8 s and aborts outright if the LED is back on by then, so the cost of that
+    first press is about a one-second LED blink and the room is not darkened.
+  - **Daylight must never block an arm.** A hand press lights the room whatever the lux
+    reads — the whole point of the exception (REQ-HOUSE-023).
+  - **The LED must not be re-commanded when arming.** It is already on (it is the trigger),
+    and a redundant `turn_on` to these onoff-only H1 Pro gangs flipped the LED **off 2 times
+    in 25** in the 10-day pull — which would drop the override in the second it was armed.
+  - **The house's own lights-off must never masquerade as a hand press**, and no camera or
+    motion sensor may ever arm an override. Arming is a human act only.
+  - **An armed override must not be left running over a dark room** — a voice, app or hub-side
+    room-off cancels it (REQ-HOUSE-023 decision 6).
+  - **Both toilets behave identically**, bulb count aside — REQ-HOUSE-022 is a standing
+    directive and this requirement governs MT and CT equally.
+  - **No mode gate, no gang cut, no `power_on_behaviour` change** (REQ-HOUSE-010,
+    REQ-HOUSE-014).
+- **What is NEW here, and what merely CONFIRMS what was already recorded — read this before
+  citing the entry:**
+  1. **NEW, and the most consequential line in this entry: the two-press arm is ACCEPTED AND
+     EXPLICIT, stated by Keith as the intended user action.** *"if the LED is on, the user
+     will off it, then on it to trigger the override."* Until today the register and the
+     config both carried the daytime two-press as **an accepted cost with a discoverability
+     doubt attached** — REQ-HOUSE-023 decision 5, REQ-HOUSE-022 open question 1, and the
+     rationale block in `automations.yaml` (the "THE COST KEITH ACCEPTED" paragraph in
+     `1786320000001` / `1786320000003`). **That doubt is now closed.** He knows the gesture,
+     he uses it, and he does not want it changed.
+     **The diagnostic consequence, which is why this is recorded so prominently: "he probably
+     only pressed once" is no longer an available explanation for a failure report.** Any
+     future "the override did not arm" must be diagnosed as a real fault in the arming path,
+     not as user error or as a feature nobody knew about.
+     **This also resolves the older confusion in the opposite direction** — the one where
+     Keith described the latch while naming the deleted anti-relight "override timer"
+     (glossary, and REQ-HOUSE-021/REQ-HOUSE-022). He is now describing the surviving
+     mechanism by its own behaviour, correctly, unprompted. The two names are no longer
+     mixed up in his usage; the remaining problem is mechanical, not linguistic.
+  2. **NEW as an explicit user-side requirement (already built): arming must LIGHT THE ROOM,
+     as supplementary lighting, varying by time of day.** *"once it is triggered, the rest of
+     the toilet lights should come on too… depending on the time of the day, it will provide
+     supplementary lighting."* This **confirms** the no-lux-gate hour-ladder arm branch built
+     on 2026-08-07 (REQ-HOUSE-023) — it is not a new build and nothing changes. What is new is
+     that it is now Keith's stated requirement in his own words, so the ladder is no longer
+     merely an implementation detail somebody could "simplify" away. The ladder itself
+     (70% / 4000 K by morning down to 12% / 2702 K overnight) is recorded under REQ-MT-001 /
+     REQ-CT-001 and is copied verbatim into the arm branch.
+  3. **CONFIRMS, unchanged: a physical LED-off press turns ALL of the room's lights off.**
+     Built 2026-08-06, unconditional — it darkens the room whether or not an override is
+     active; only the `timer.cancel` is conditional (REQ-HOUSE-019 R2, REQ-HOUSE-023).
+  4. **CONFIRMS, and upgrades the standing of the catch-all: Keith relies on it deliberately.**
+     *"if not, i believe we have a catch all automation that turns the lights off after a long
+     period of no motion detection."* He is naming `1786406400001` / `1786406400002` and
+     treating them as his safety net for the case where the release press does not happen or
+     does not take. **This is a second, independent justification for REQ-HOUSE-023
+     decision 3** (the catch-all stays ungated) — one that does not depend on the dead-PIR
+     argument that REQ-HOUSE-024 falsified. **It also means the ~20 flash-and-kill events a
+     week measured under REQ-HOUSE-023 open question 8 are a feature he asked for**, though
+     the frequency number itself still has not been put to him.
+     Note for accuracy: with the override **idle** it is the **4-minute** rule that switches
+     a quiet toilet off, not the catch-all; the catch-all's "long period" is 30 minutes of
+     quiet, and it is what ends a long visit. Keith's sentence covers both without
+     distinguishing them, and no distinction is needed for the behaviour he asked for.
+  5. **CONFIRMS: both toilets, one behaviour.** REQ-HOUSE-022 remains a standing directive
+     and everything above applies to the common toilet identically.
+- **Why / trade-offs:**
+  1. **The two-press gesture exists because HA keeps driving the LED on short visits** —
+     Keith's decision 5 of 2026-08-07, taken with the cost stated. He has now had four days
+     of living with it and restated the gesture rather than complained about it. The
+     alternative he declined (HA stops switching the LED on) would have made arming a single
+     press at all hours and cost the room its automatic LED lighting.
+  2. **Accepted cost that survives, and is worth restating:** the latch's solo-press test is
+     unfiltered, so **an arm followed by a genuine departure press inside 8 s is blocked** and
+     the room stays lit until the release/catch-all rule gets it. That is the right way round
+     for this house — *a wrong arm costs a delayed off; a wrong release costs a dark occupied
+     toilet, in a room whose PIR cannot see a still person.*
+  3. **Accepted cost: arming is the only thing standing between a long visit and the
+     4-minute rule.** When the arm does not take there is no partial protection — the room
+     reverts to the short-visit clock and goes dark mid-visit. Today's two failures are
+     exactly that, and their arithmetic is in Open questions item 1. This is the reason the
+     arming path is worth a defect entry rather than a note.
+  4. **No design decision is taken here.** This entry records a restatement and a defect.
+     Any change to the arming path — a debounce, a `from:` guard, a different gesture —
+     belongs to ha-analyst / ha-architect and to Keith, and must be applied to **both** rooms
+     in one edit (REQ-HOUSE-022).
+- **Delivered by — nothing was built for this entry; it is a restatement of behaviour that
+  has been live since 2026-08-07 (`a2c6152`, `bc17e2e`, `8a2ffe7`) and unchanged by the two
+  2026-08-09/10 commits (`b887e79`, `91b2c57`). Roles below are stated in this
+  requirement's terms.**
+
+  | id / entity | alias (current) | role in THIS requirement |
+  |---|---|---|
+  | `1786320000001` | MT - Long visit override latch (manual LED) | **the arm gesture in both of Keith's cases, and the release press.** Arm branch: `timer.start` 45:00 **then** `light.turn_on` of the three downlights on the hour ladder, no lux gate, LED deliberately not re-commanded. Release branch: 8 s settle → re-arm guard (aborts if the LED is back on, which is what makes the two-press cheap) → unfiltered solo-press test → `timer.cancel` **then** `light.turn_off`. `mode: queued, max: 5` |
+  | `1786320000003` | CT - Long visit override latch (manual LED) | the same, mirrored on two downlights |
+  | `1781711024405` | MT - Lights on when dark + motion | **why case B exists at all**: it switches the LED on during a short visit, so a long visit started later is a two-press arm. Carries the active-override bypass on its lux gate |
+  | `1781709066696` | CT - Lights on when dark + motion | the same, mirrored |
+  | `1785902400002` | MT - Lights off after no motion 4 min | **what an unarmed long visit falls back to** — the rule that darkened the master mid-visit twice today, exactly on time |
+  | `1785902400001` | CT - Lights off after no motion 4 min | the same, mirrored |
+  | `1786406400001` | MT - Long visit release and catch-all (no motion 30 min / override cap) | **Keith's "catch all automation… after a long period of no motion"** — 30 min quiet or the 45-min cap, three flashes then 30 s of grace |
+  | `1786406400002` | CT - Long visit release and catch-all (no motion 30 min / override cap) | the same, mirrored |
+  | `1786320000002` | MT - Relight downlights while long visit override active | keeps the supplementary lighting up when a downlight goes off with no HA-visible cause during a long visit. **Still has never fired** |
+  | `1786320000006` | CT - Relight downlights while long visit override active | the same, mirrored. **Still has never fired** |
+  | `1786500000001` | MT - Cancel long visit override when the room goes dark | stops an armed override running on over a room somebody darkened by voice, app or hub |
+  | `1786500000002` | CT - Cancel long visit override when the room goes dark | the same, mirrored |
+  | `timer.mt_shower_hold` | MT Long Visit Override | the 45-minute cap the arm starts. Object id frozen — see the helpers table |
+  | `timer.ct_shower_hold` | CT Long Visit Override | the same, mirrored |
+
+- **Acceptance tests — written 2026-08-11, both rooms, all six observable from the recorder
+  or a live read. A2 and A8 are the ones today's defect fails.**
+  - **A1 — arm from a dark LED, one press.** Room's lights all off, override idle, any lux.
+    Press the wall LED on by hand. → Within 2 s: `timer.*_shower_hold` = `active` with
+    `00:45:00` remaining, **and** every downlight in that room `on` at the hour's ladder
+    value. The LED must show exactly **one** state change (`off → on`) — no second command.
+  - **A2 — arm from a lit LED, two presses (Keith's case A).** During a short visit with the
+    LED already on, press off, then on. → Net effect identical to A1: the override armed, all
+    lights on. Additionally: **no downlight may be commanded off at any point**, and the LED
+    must be dark for no more than the press interval. **This is the test today's master-toilet
+    failures fail** — see Open questions item 1.
+  - **A3 — daylight does not block it.** Repeat A1 with room lux > 50. → Same result; the
+    on-rule's lux gate must not prevent the arm branch lighting the room.
+  - **A4 — supplementary lighting matches the time of day.** Immediately after A1, read
+    `brightness` and `color_temp_kelvin` on each downlight. → They match the hour ladder
+    (06–12 → 70% / 4000 K; 12–18 → 80% / 4500 K; 18–21 → 55% / 3000 K; 21–23 → 30% / 2702 K;
+    else 12% / 2702 K), and are identical in both rooms.
+  - **A5 — release by hand kills the room.** With the override active and no other light in
+    that room having moved in the previous 8 s, press the LED off. → Within ~9 s: timer
+    `idle`, **then** every downlight `off`; the `timer.cancel` row must precede the first
+    `light.turn_off` row.
+  - **A6 — the no-motion catch-all is the safety net.** (a) Override **active**, motion quiet
+    30 min → three brightness-dip flashes, 30 s grace, all lights off, timer cancelled first;
+    no `off` state row may appear on any light during the flashes. (b) Override **idle**, a
+    light left on, motion quiet → the **4-minute** rule takes it first; the catch-all must not
+    double-kill.
+  - **A7 — both rooms.** A1–A6 pass in MT and CT, and a normalised structural diff of the two
+    latch rules stays IDENTICAL apart from the `ct_`/`mt_` prefix and `light.mt_down_3`.
+  - **A8 — the arm never silently fails, measured rather than demonstrated.** Over one week,
+    count every parent-less `off → on` pair on `light.mt_led` and `light.ct_led` and every
+    single parent-less `off → on` from a dark room, and compare each against a
+    `timer.*_shower_hold` → `active` row within 20 s. **Target: 100%.** **Today's master-toilet
+    record is 0 of 3** (Open questions item 1). Close-out: a clean week, or the shortfall
+    handed to ha-analyst.
+- **Status:** **Active — restated and confirmed by Keith 2026-08-11.** The behaviour has been
+  built and live since 2026-08-07 and no config changed for this entry. **It is not currently
+  being honoured in the master toilet** — see Open questions item 1. Live sweep 2026-08-11:
+  all **26** automations enabled, all twelve toilet rules present with unchanged aliases, both
+  timers `idle`.
+- **Open questions:**
+  1. **OPEN DEFECT, 2026-08-11 — the hand LED arm does not take in the master toilet, cause
+     UNKNOWN and deliberately unattributed here.** Keith reports two failures, morning and
+     evening; he armed from the Home Assistant app instead. **The evidence below is a
+     read-only recorder pull made while writing this entry (times are local, SGT). It is
+     recorded as observation only — no cause is inferred, and the investigation with
+     ha-watchdog / ha-tester / ha-reviewer owns that.**
+     - **Morning.** 07:02:05.150 the on-rule lights the LED on motion (short visit).
+       **07:02:07.266 `light.mt_led` off, 07:02:07.771 on — a 505 ms hand off-then-on, i.e.
+       exactly Keith's case A.** No `timer.mt_shower_hold` row follows. The P2 goes `off`
+       07:06:20.386, and the 4-minute rule darkens the room at **07:10:20.5**, 240.15 s later
+       — correct for an unarmed room, and the failure Keith felt. The override finally goes
+       `active` at **07:11:02.605** with **no `light.mt_led` edge before it** (the next LED
+       `on` is 07:11:06.716, 145 ms behind a P2 `on`, i.e. the on-rule) — consistent with his
+       account of arming from the app.
+     - **Evening, first attempt.** 21:57:56.277 LED on by the on-rule; **21:57:58.481 off,
+       21:57:58.925 on — a 444 ms hand off-then-on.** No timer row. P2 `off` 21:59:26.485 →
+       lights off **22:03:26.6**, again 240 s on the nose.
+     - **Evening, recovery.** The override goes `active` at **22:03:45.797**, again with **no
+       LED edge in the preceding 16 s** — the app arm. The rest of that visit worked exactly
+       as specified: hand LED off at 22:13:50.023 → timer `idle` 22:13:58.031 → all three
+       downlights off 22:13:58.14–.38. **The release leg is not in doubt.**
+     - **A third failed gesture the same night, not reported by Keith but in the record.**
+       22:23:06.067 off → 22:23:06.920 on (853 ms): no timer row. The latch **did** run its
+       actions on the *next* press (`last_triggered` 22:23:12.605, the LED off), so the rule
+       was loaded, enabled and reachable at that moment.
+     - **Two facts that any diagnosis must fit, stated without interpretation.** (i) The three
+       failed gestures had off→on intervals of **0.44 s, 0.51 s and 0.85 s**; no successful
+       hand arm was recorded today for comparison. (ii) `1786500000001` (MT dark-cancel) shows
+       `last_triggered` **22:23:06.068**, 852 ms before the third failed arm press.
+     - **Not yet checked: whether the common toilet shows the same.** Its latch ran at
+       21:00:33 local today; no CT arm/no-arm analysis has been done. **REQ-HOUSE-022 means
+       any fix lands in both rooms regardless.**
+     **Close-out:** the investigation reports a root cause, it is recorded here, and A2 and A8
+     pass for a week.
+  2. **Ambiguity in Keith's wording — the timing of the two presses is unstated.** He says
+     *"the user will off it, then on it"* and does not say how quickly, or whether a very fast
+     off-then-on should count. Today's three failures were 0.44–0.85 s apart. **Whether a
+     minimum or maximum interval is part of the requirement, or whether the system must accept
+     any interval a human can produce, is not something this register will decide.** Close-out:
+     Keith is asked, and his answer is recorded here before any debounce or guard is designed.
+  3. **The frequency of the catch-all has still not been put to Keith in numbers.** He has now
+     said he relies on it, which strengthens REQ-HOUSE-023 decision 3, but the measured
+     **~20 flash-and-kill events a week across both toilets** (REQ-HOUSE-023 open question 8)
+     has never been stated to him. Close-out: the number is put to him and he accepts it or
+     asks for the rule to be gated on an active override.
+  4. **Unchanged and carried forward:** both relight rules have still **never fired**
+     (`last_triggered: None`, re-verified live 2026-08-11), so the supplementary lighting's
+     protection against a hub-side blackout during a long visit remains untested in service
+     (REQ-HOUSE-023 open question 7).
+
+---
+
 ## Traceability table
 
-All **26** automations verified **enabled** against the live system on **2026-08-10**, with
+All **26** automations verified **enabled** against the live system on **2026-08-11**, with
 every alias, friendly name and `last_triggered` re-read from the running system. No
 `unavailable` automation entity exists — the two long-standing registry leftovers noted
 below were cleaned up on 2026-08-07 (review fixes F6/F7), and the four automations deleted
 the same day left no new orphans. The 26 ids in `automations.yaml` and the 26 live
-automations match exactly, and no alias has drifted since the 2026-08-07 sweep.
+automations match exactly, and **no alias has drifted since the 2026-08-07 sweep** —
+re-confirmed on 2026-08-11.
+
+**Movement since `2cc66ad` (the 2026-08-11 record pass): NO config change at all.**
+`automations.yaml`, `scripts.yaml` and `configuration.yaml` are untouched since `91b2c57`
+(2026-08-10); the only new entry, **REQ-HOUSE-025**, records a restatement by Keith of
+behaviour already live plus an **open arming defect in the master toilet**. Every toilet row
+below therefore gains REQ-HOUSE-025 with **no implementation change behind it**. **The defect
+is real and unexplained**: on 2026-08-11 three hand `off → on` LED gestures in the master
+toilet produced no override, and both of that day's overrides were armed from the HA app with
+no LED edge at all. Cause unattributed — see REQ-HOUSE-025 open question 1.
 
 **Movement in `c947c2d..91b2c57` (the 2026-08-09/10 sync):** **nothing added, nothing
 deleted, no alias changed.** Two commits, both editing existing rules in place:
@@ -3858,15 +4118,15 @@ Entity_ids are frozen legacy slugs and several no longer resemble their alias at
 `automation.ct_lights_off_backstop_after_long_visit` is the CT **4-minute off-rule**, which
 is emphatically NOT the catch-all despite the slug. **Key on the YAML `id:`.**
 
-| YAML `id:` | Alias (current) | Enabled (as verified 2026-08-10) | Serves |
+| YAML `id:` | Alias (current) | Enabled (as verified 2026-08-11) | Serves |
 |---|---|---|---|
 | `1781705595272` | Study - Strips on when dark + motion | yes | REQ-STUDY-001 |
 | `1781705620945` | Study - Strips off after no motion 1 min | yes | REQ-STUDY-001, REQ-HOUSE-011 |
 | `1781705644338` | Study - Strips off when room gets bright | yes | REQ-STUDY-001 |
-| `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — but carries the OPEN DEFECT: a P2 recovering `unavailable → on` fires it into an empty room, 2 of 12 recoveries**) |
-| `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-022 (`continue_on_error`), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — `unavailable`/`unknown` now count as vacant; `last_changed` arithmetic at 240 s + a `to: [unavailable, unknown]` trigger leg)** |
-| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — same open recovery defect as its CT twin, by REQ-HOUSE-022 pairing**) |
-| `1785902400002` | MT - Lights off after no motion 4 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-021 (15 → 4 min), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — mirrored, T6 diff IDENTICAL)** |
+| `1781709066696` | CT - Lights on when dark + motion | yes | REQ-CT-001, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — but carries the OPEN DEFECT: a P2 recovering `unavailable → on` fires it into an empty room, 2 of 12 recoveries**), REQ-HOUSE-025 (it is what switches the LED on during a short visit, and therefore why arming a long visit later is a two-press gesture) |
+| `1785902400001` | CT - Lights off after no motion 4 min | yes | REQ-CT-002, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-022 (`continue_on_error`), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — `unavailable`/`unknown` now count as vacant; `last_changed` arithmetic at 240 s + a `to: [unavailable, unknown]` trigger leg)**, REQ-HOUSE-025 (what an unarmed long visit falls back to) |
+| `1781711024405` | MT - Lights on when dark + motion | yes | REQ-MT-001, REQ-MT-003, REQ-HOUSE-019 (LED redundancy guard), REQ-HOUSE-022, REQ-HOUSE-023 (override gate DELETED, long-visit lux bypass added, `a2c6152`), REQ-HOUSE-024 (**untouched by `b887e79` — same open recovery defect as its CT twin, by REQ-HOUSE-022 pairing**), REQ-HOUSE-025 (same role as its CT twin — the LED it switches on is why the master's arm is a two-press gesture) |
+| `1785902400002` | MT - Lights off after no motion 4 min | yes | REQ-MT-002, REQ-MT-003, REQ-HOUSE-011, REQ-HOUSE-019 (R1.9 stand-down), REQ-HOUSE-021 (15 → 4 min), REQ-HOUSE-023 (the "short visit", logic unchanged), **REQ-HOUSE-024 (`b887e79` 2026-08-09 — mirrored, T6 diff IDENTICAL)**, **REQ-HOUSE-025 (it darkened the master mid-visit twice on 2026-08-11, exactly on time, because the arm never took)** |
 | `1781712894495` | LR - Strips on when dark + motion | yes | REQ-LR-001, REQ-LR-004, REQ-HOUSE-014 (timer gate removed 2026-08-04 per REQ-HOUSE-012) |
 | `1785960000001` | LR - Strips on from camera motion (replica) | yes | REQ-LR-003 |
 | `1781712910632` | LR - Strips off after no motion 1 min | yes | REQ-LR-002, REQ-LR-004, REQ-HOUSE-011, REQ-HOUSE-014 |
@@ -3878,14 +4138,14 @@ is emphatically NOT the catch-all despite the slug. **Key on the YAML `id:`.**
 | `1786026600001` | House - Coming home welcome (LR camera) | yes | REQ-HOUSE-005 |
 | `1786104000001` | House - Lights off backstop while away | yes | REQ-HOUSE-008, REQ-MT-003, REQ-HOUSE-019 (R1.9 stand-down on the toilet branches) |
 | `1786190000001` | House - Away ghost light escalation (power cut) | yes | REQ-HOUSE-009, REQ-MT-003 (Down 1 repeat-off tier). **The one remaining MT/CT asymmetry** — no CT branch, blocked on the gang walkaround (REQ-HOUSE-022) |
-| `1786320000001` | MT - Long visit override latch (manual LED) | yes | REQ-HOUSE-019, REQ-HOUSE-021 (cap 2 h → 45 min), REQ-HOUSE-023 (**re-aliased**; arming now lights the room, `timer.start` first; re-arm guard added) |
-| `1786320000002` | MT - Relight downlights while long visit override active | yes | REQ-HOUSE-019 (R1.10), REQ-HOUSE-023 (**re-aliased**). **Never fired** — `last_triggered: None` |
-| `1786320000003` | CT - Long visit override latch (manual LED) | yes | REQ-HOUSE-019, REQ-HOUSE-022, REQ-HOUSE-023 (**re-aliased**; same changes as the MT's) |
-| `1786320000006` | CT - Relight downlights while long visit override active | yes | REQ-HOUSE-019, REQ-HOUSE-022 (**new 2026-08-07** — mirror of `1786320000002`), REQ-HOUSE-023 (**re-aliased**). **Never fired** |
-| `1786406400001` | MT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**, `812f582`), REQ-HOUSE-021 (E7 race note), REQ-HOUSE-023 (**re-aliased**; cap `timer.finished` trigger, `cap_run`, `grace_from`/`led_from`, `mode: queued max: 2`, F8 quiet-clock guard), REQ-HOUSE-024 (**logic untouched; its ungated dead-PIR rationale became FALSE at `b887e79` and that branch is now unreachable with the override idle — `description:` corrected in both places by `91b2c57`**) |
-| `1786406400002` | CT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**), REQ-HOUSE-022, REQ-HOUSE-023 (same changes as the MT's), REQ-HOUSE-024 (**same, corrected by `91b2c57`**) |
-| `1786500000001` | MT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023 (**new 2026-08-07**, `a2c6152`; Keith's decision 6 — a voice/app/hub off cancels the override) |
-| `1786500000002` | CT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023, REQ-HOUSE-022 (**new 2026-08-07**; mirror of `1786500000001`) |
+| `1786320000001` | MT - Long visit override latch (manual LED) | yes | REQ-HOUSE-019, REQ-HOUSE-021 (cap 2 h → 45 min), REQ-HOUSE-023 (**re-aliased**; arming now lights the room, `timer.start` first; re-arm guard added), **REQ-HOUSE-025 — the arm gesture in both of Keith's cases and the release press. CARRIES THE OPEN ARMING DEFECT: three hand `off → on` gestures on 2026-08-11 (07:02:07, 21:57:58, 22:23:06 local) produced no `timer.start`. Loaded and reachable throughout — `last_triggered` 22:23:12.605 on the next press. Cause unattributed** |
+| `1786320000002` | MT - Relight downlights while long visit override active | yes | REQ-HOUSE-019 (R1.10), REQ-HOUSE-023 (**re-aliased**), REQ-HOUSE-025 (holds the supplementary lighting up during a long visit). **Never fired** — `last_triggered: None`, re-verified 2026-08-11 |
+| `1786320000003` | CT - Long visit override latch (manual LED) | yes | REQ-HOUSE-019, REQ-HOUSE-022, REQ-HOUSE-023 (**re-aliased**; same changes as the MT's), **REQ-HOUSE-025 (same role, mirrored. NOT yet checked for the master's arming defect — REQ-HOUSE-022 means any fix lands here too)** |
+| `1786320000006` | CT - Relight downlights while long visit override active | yes | REQ-HOUSE-019, REQ-HOUSE-022 (**new 2026-08-07** — mirror of `1786320000002`), REQ-HOUSE-023 (**re-aliased**), REQ-HOUSE-025. **Never fired**, re-verified 2026-08-11 |
+| `1786406400001` | MT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**, `812f582`), REQ-HOUSE-021 (E7 race note), REQ-HOUSE-023 (**re-aliased**; cap `timer.finished` trigger, `cap_run`, `grace_from`/`led_from`, `mode: queued max: 2`, F8 quiet-clock guard), REQ-HOUSE-024 (**logic untouched; its ungated dead-PIR rationale became FALSE at `b887e79` and that branch is now unreachable with the override idle — `description:` corrected in both places by `91b2c57`**), **REQ-HOUSE-025 — this is the "catch all automation that turns the lights off after a long period of no motion detection" Keith says he relies on, which is a second and independent justification for leaving it ungated** |
+| `1786406400002` | CT - Long visit release and catch-all (no motion 30 min / override cap) | yes | REQ-HOUSE-020 (**new 2026-08-06**), REQ-HOUSE-022, REQ-HOUSE-023 (same changes as the MT's), REQ-HOUSE-024 (**same, corrected by `91b2c57`**), REQ-HOUSE-025 (**same, mirrored**) |
+| `1786500000001` | MT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023 (**new 2026-08-07**, `a2c6152`; Keith's decision 6 — a voice/app/hub off cancels the override), REQ-HOUSE-025 (stops an armed override running on over a dark room). **Observation, no inference: `last_triggered` 2026-08-11 22:23:06.068 local, 852 ms before one of the three failed arm presses** |
+| `1786500000002` | CT - Cancel long visit override when the room goes dark | yes | REQ-HOUSE-023, REQ-HOUSE-022 (**new 2026-08-07**; mirror of `1786500000001`), REQ-HOUSE-025 |
 
 Unmapped automations: **none** — every automation id above serves at least one
 requirement.
@@ -3923,6 +4183,12 @@ toilets now run **one override mechanism, not two** (REQ-HOUSE-023, commits `a2c
 `bc17e2e`, `8a2ffe7`). Four consequences:
 - **A hand-pressed LED ON now LIGHTS the room** at the hour's brightness, with **no lux
   gate**, and holds it for up to 45 minutes. It no longer merely arms a timer.
+  **UPDATE 2026-08-11 (REQ-HOUSE-025): that is the requirement, restated by Keith in his own
+  words, and it is NOT reliably happening in the master toilet.** Three hand `off → on`
+  gestures that day armed nothing; the room fell back to the 4-minute rule and went dark
+  mid-visit twice. The design is unchanged, no config was touched, and the cause is under
+  investigation and deliberately unattributed in this register. **Do not read the rest of
+  this section as a description of what the master toilet is currently doing on an arm.**
 - **A hand-pressed LED OFF switches every light in that room off immediately** (this has
   been true since 2026-08-06) and cancels the override.
 - **Nothing anywhere in the house now suppresses a turn-ON.** `timer.mt_manual_override`
@@ -4005,8 +4271,8 @@ appears in the live state list, so nothing is orphaned there either.
 | `script.zip_set_position` | Zip Set Position | REQ-HOUSE-007 |
 | `script.lr_zip_open` / `lr_zip_close` / `lr_zip_pause` | LR Zip Open/Close/Pause | REQ-HOUSE-007 |
 | `script.mbr_zip_open` / `mbr_zip_close` / `mbr_zip_pause` | MBR Zip Open/Close/Pause | REQ-HOUSE-007 |
-| `timer.mt_shower_hold` | **MT Long Visit Override** (configuration.yaml, restore: true) | REQ-HOUSE-019 (created 2026-08-06), REQ-HOUSE-021 (cap 2 h → **45 min**, 2026-08-07), REQ-HOUSE-023 (**friendly name changed 2026-08-07**; now the master toilet's ONLY override). Armed by a hand LED press, which also lights the room; while active it stands the MT off-rule down entirely, `/5` sweep and away backstop included, and bypasses the on-rule's lux gate. **The object id is deliberately FROZEN at `mt_shower_hold`** — renaming it would mint a new entity_id and orphan the `restore: true` records. Do not "tidy" it |
-| `timer.ct_shower_hold` | **CT Long Visit Override** (configuration.yaml, restore: true) | REQ-HOUSE-019 — created 2026-08-06, 45 min hard cap; identical role for the common toilet, same frozen object id |
+| `timer.mt_shower_hold` | **MT Long Visit Override** (configuration.yaml, restore: true) | REQ-HOUSE-019 (created 2026-08-06), REQ-HOUSE-021 (cap 2 h → **45 min**, 2026-08-07), REQ-HOUSE-023 (**friendly name changed 2026-08-07**; now the master toilet's ONLY override). Armed by a hand LED press, which also lights the room; while active it stands the MT off-rule down entirely, `/5` sweep and away backstop included, and bypasses the on-rule's lux gate. **The object id is deliberately FROZEN at `mt_shower_hold`** — renaming it would mint a new entity_id and orphan the `restore: true` records. Do not "tidy" it. **REQ-HOUSE-025: this timer going `active` is the observable proof that an arm took — and on 2026-08-11 it did so only twice, both times with no LED edge before it (07:11:02.605 and 22:03:45.797 local), never on a hand press** |
+| `timer.ct_shower_hold` | **CT Long Visit Override** (configuration.yaml, restore: true) | REQ-HOUSE-019 — created 2026-08-06, 45 min hard cap; identical role for the common toilet, same frozen object id; REQ-HOUSE-025 (same arm/release role, mirrored) |
 | ~~`timer.mt_manual_override`~~ | MT Manual Override | **DELETED 2026-08-07** (`a2c6152`, REQ-HOUSE-023). Was REQ-HOUSE-012's 1 h (20 min from 2026-08-07) anti-relight suppression. Note for the `.storage` history: it had replaced the deleted `timer.house_manual_override`, the last `.storage` TIMER helper — the three `input_boolean`s below remain `.storage` helpers |
 | ~~`timer.ct_manual_override`~~ | CT Manual Override | **DELETED 2026-08-07** (`a2c6152`, REQ-HOUSE-023). Was REQ-CT-003's 20 min anti-relight suppression, created 2026-08-06 |
 | `input_boolean.house_away` | House Away | REQ-HOUSE-004, REQ-HOUSE-005, REQ-HOUSE-008, REQ-HOUSE-009 |
