@@ -25,7 +25,19 @@ retired-automations subtable — deleted automations move there, never silently 
 - **G3** — an Aqara camera (its motion detection is used by some rooms' lighting).
 - **S100** — the wall-mounted control panel (Keith's smart wall panel).
 - **gang** — one button on a wall switch; a "power gang" feeds electricity to smart
-  devices, so cutting it makes them vanish from the system.
+  devices, so cutting it makes them vanish from the system. The house has **29** of them
+  visible to Home Assistant (verified 2026-08-12): 11 that have been named after what they
+  feed, and **18 still called "Aqara Wall Switch H1 Pro"/"D1" whose loads nobody has
+  written down** — the 2026-07-26 renaming walkaround was never finished. Guessing what an
+  unnamed gang feeds is forbidden (REQ-MT-003, REQ-HOUSE-028).
+- **dumb light / dumb load** — a light (or motor) with no smart control of its own: the
+  only way to switch it is the wall gang that feeds it. The opposite of a smart fixture,
+  which HA can address directly. The distinction matters because cutting a gang is safe
+  for a dumb load and destructive for a smart one — it makes the smart fixture
+  `unavailable`, and it comes back **lit** when power returns (REQ-HOUSE-010,
+  REQ-HOUSE-028). **A trap for the unwary: "Home Assistant sees no smart device behind
+  this gang" does NOT mean the load is dumb.** The 13 living-room downlights are smart and
+  Aqara-app-only, invisible to HA entirely (REQ-LR-005).
 - **lux** — measured brightness; "below 50 lux" means the room reads dark.
 - **unavailable** — a device that has stopped talking to Home Assistant: flat battery,
   radio dropout, or its wall gang switched off. It is NOT the same as "off" — the house
@@ -1216,6 +1228,35 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      that if HA cannot reliably tell whether the TV is on or off, the TV leaves this command
      entirely — **REQ-HOUSE-026**. Until that is settled, the sentence above ("and, since
      2026-08-04, the TV") describes what the script does, not what is agreed to be right.
+- **AMENDED AGAIN 2026-08-12 by Keith — a third change, not built.**
+  3. **The GANG exclusion quoted above is now challenged too.** Keith: *"can we also add the
+     switches that powers the dumb lights, study fan to turn off during the leaving home
+     protocol?"* He wants the wall gangs feeding **dumb** loads — and the **Study fan**, whose
+     only control is the `light.study_fan_power` mains gang — switched off by the departure.
+     **REQ-HOUSE-028** owns this. The exclusion text above is NOT deleted: its own wording
+     already sanctioned exactly this request *"once [the rename walkaround] resumes"*, and it
+     has not resumed, so most of the request is not buildable yet. Read REQ-HOUSE-028 before
+     touching any gang here.
+- **THE EXCLUSION LIST ABOVE IS BEING DISMANTLED PIECE BY PIECE — read this before assuming
+  any remaining item is settled.** The list was written in one breath on 2026-08-02 and named
+  six exclusions: the `*_power` gangs, the unrenamed `aqara_wall_switch_h1_pro_*` gangs, all
+  fans, the BR2 kids' spots, Guest Mode, and camera/voice hardware. Within ten days Keith has
+  overruled two of them:
+
+  | Excluded 2026-08-02 | Status as at 2026-08-12 |
+  |---|---|
+  | All fans ("kids may be sleeping under one") | **REVERSED 2026-08-11** — REQ-HOUSE-027, all seven fans, no bedroom exemption |
+  | The `*_power` wall gangs | **CHALLENGED 2026-08-12** — REQ-HOUSE-028, for confirmed dumb loads + the Study fan |
+  | The unrenamed `aqara_wall_switch_h1_pro_*` gangs | **CHALLENGED 2026-08-12** — same entry; blocked on the unfinished rename walkaround |
+  | The BR2 kids' spots | Still excluded — **but expect it to be questioned**; it rests on the same "kids are home" reasoning Keith has already overruled once |
+  | Guest Mode | Still excluded — "a multi-day state that outlives one departure" is the only one of the six with a reason unrelated to hardware or sleeping children |
+  | Camera / voice hardware | Still excluded — **expect it to be questioned**; nobody has asked Keith about it since 2026-08-02 |
+
+  **The pattern, stated plainly so the next reader is not surprised:** these were not
+  oversights, they were judgements, and Keith is working through them one at a time as he
+  notices things left running. Anyone implementing a departure change should assume the
+  remaining three are provisional, and should not cite "it was excluded on 2026-08-02" as if
+  that settled anything — it settles what was decided then, not what Keith wants now.
 - **Delivered by:**
 
   | entity | alias | role |
@@ -1223,9 +1264,12 @@ decode to creation dates — only UI-created ids carry a real timestamp.
   | `script.leaving_home` | Leaving Home | the command |
   | `input_boolean.house_away` | House Away | the away flag it arms |
 
-- **Status:** Active (verified 2026-08-04) — **with two open amendments as at 2026-08-11:
-  REQ-HOUSE-027 (all fans must be switched off; not built) and REQ-HOUSE-026 (the TV step is
-  under review and may be removed).** The script itself is unchanged.
+- **Status:** Active — **with three amendments. Two of them SHIPPED on 2026-08-12 in commit
+  `4aaaa4a` (00:21:59 +0800) and the sentences above have NOT yet been rewritten around them:
+  REQ-HOUSE-027 (all seven fans plus the six fan light kits are now swept) and REQ-HOUSE-026
+  (the TV step is now gated on a strict `is_state('media_player.tv', 'on')`). A full Sync pass
+  over this entry is owed.** The third, **REQ-HOUSE-028 (dumb-light gangs + the Study fan), is
+  stated 2026-08-12 and NOT built.**
 
 ### REQ-HOUSE-005 — Coming-home welcome: the LR camera is the arrival trigger
 
@@ -4592,7 +4636,18 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      catch-all and no dark-cancel** standing behind it to bound a mistake. Close-out: the
      design and its safety argument are recorded here before any build.
 
-### REQ-HOUSE-026 — Leaving home must never leave the TV switched ON; if the house cannot tell whether the TV is on, the TV comes out of the departure altogether — [OPEN DEFECT, STATED 2026-08-11; INVESTIGATION IN FLIGHT — NOT YET FIXED]
+### REQ-HOUSE-026 — Leaving home must never leave the TV switched ON; if the house cannot tell whether the TV is on, the TV comes out of the departure altogether — [STATED 2026-08-11; A FIX SHIPPED 2026-08-12 IN `4aaaa4a` — THE ENTRY BELOW STILL DESCRIBES THE PRE-FIX POSITION AND A SYNC PASS IS OWED]
+
+> **Record-mode note, 2026-08-12 (REQ-HOUSE-028 pass).** Commit `4aaaa4a`
+> (2026-08-12 00:21:59 +0800, `scripts.yaml`) gated the departure's TV step behind a strict
+> `{{ is_state('media_player.tv', 'on') }}` `if/then`, and its `description:` records the
+> mechanism as proven: samsungtv sends Samsung's `KEY_POWER`, **a toggle**, which wakes an
+> already-off set — *"proven 7 of 7 against the dlna_dmr twin `media_player.tv_65_oled`"*,
+> worst case **58.9 minutes** of TV running after a departure. **Everything below this note
+> was written on 2026-08-11 and describes the position before that commit.** It has been
+> left untouched rather than rewritten, because reconciling it — re-statusing the entry,
+> updating Delivered by, and re-running A1–A5 against the shipped code — is a Sync pass, not
+> a Record pass. Do not read the "not implemented" statements below as current.
 
 - **Stated:** 2026-08-11, Keith, **verbatim**: *"there was another thing too, in the leaving
   home protocol, the TV always switches on. Partly because it is on off settings most of the
@@ -4754,7 +4809,22 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      leaves an unarmed house behind them. Close-out: ha-analyst explains the gap, and Keith is
      asked whether A5's 20 s budget is a requirement or a scribe's invention.
 
-### REQ-HOUSE-027 — Leaving home must switch ALL the fans off — [STATED 2026-08-11; REVERSES THE DELIBERATE FAN EXCLUSION OF 2026-08-02; NOT YET BUILT]
+### REQ-HOUSE-027 — Leaving home must switch ALL the fans off — [STATED 2026-08-11; REVERSES THE DELIBERATE FAN EXCLUSION OF 2026-08-02; BUILT 2026-08-12 IN `4aaaa4a` — THE ENTRY BELOW STILL DESCRIBES THE PRE-BUILD POSITION AND A SYNC PASS IS OWED]
+
+> **Record-mode note, 2026-08-12 (REQ-HOUSE-028 pass).** Commit `4aaaa4a`
+> (2026-08-12 00:21:59 +0800, `scripts.yaml`) added to `script.leaving_home` a single
+> `fan.turn_off` with `continue_on_error: true` over **all seven** fans, and — answering
+> open question 2 below — added **six fan light kits** to the light sweep
+> (`light.living_room_living_room_fan`, `light.living_room_living_balcony_fan`,
+> `light.bedroom_2_bedroom_2_fan`, `light.bedroom_3_bedroom_3_fan`,
+> `light.master_bedroom_master_bedroom_fan`, `light.master_bedroom_master_balcony_fan`,
+> `light.kitchen_yard_fan` — seven, in fact). Its `description:` records that Keith was shown
+> the sleeping-child rationale and the live cases (**BR2 kids' fan at 60%, MBR fan on**) and
+> **accepted the risk with no bedroom exemption** — which is the confirmation this entry's
+> Why/trade-offs point 2 asked for, obtained before it shipped. One fan call rather than
+> seven because they are all Tuya **cloud** devices and each round trip is another chance to
+> stall the departure. **Everything below this note was written on 2026-08-11 and describes
+> the position before that commit** — reconciling it, and running B1–B5, is a Sync pass.
 
 - **Stated:** 2026-08-11, Keith, **verbatim**: *"another thing about the leaving home protocol
   is that the fans are not triggered to be off-ed. Please check the codes, test and review
@@ -4920,6 +4990,249 @@ decode to creation dates — only UI-created ids carry a real timestamp.
      diagnosed, or Keith says it is decommissioned and it leaves the B1 enumeration by his
      word.
 
+### REQ-HOUSE-028 — Leaving home must also switch off the wall gangs feeding the DUMB lights, and the Study fan — [STATED 2026-08-12; THE THIRD REVERSAL OF THE 2026-08-02 EXCLUSION BLOCK; OPEN, NOT BUILT — AND ONLY A SLIVER OF IT IS BUILDABLE TODAY]
+
+- **Stated:** 2026-08-12, Keith, **verbatim**: *"can we also add the switches that powers the
+  dumb lights, study fan to turn off during the leaving home protocol?"* Said within hours of
+  commit `4aaaa4a` (2026-08-12 00:21:59 +0800) shipping the fan sweep and the TV gate — i.e.
+  he is still walking the departure and naming what he finds still running.
+- **Behaviour (asked for; NOT yet the behaviour of the house):** When you tell the house you
+  are leaving, the wall buttons that feed the lights with no smart control of their own are
+  switched off too, and so is the Study fan. Today the departure switches off only the things
+  Home Assistant can address directly; a lamp whose only switch is on the wall keeps burning,
+  and so does the Study fan, because the departure was deliberately built never to touch a
+  wall button.
+  **What must NOT happen — every one of these is a way this change could make the house
+  worse, and they are the reason it is recorded as only partly buildable:**
+  - **No gang may be cut whose load is unknown.** 18 of the house's 29 gangs have never been
+    identified (enumerated live 2026-08-12, see Evidence). Cutting one to find out what it
+    does is exactly the guess REQ-MT-003 forbids.
+  - **No gang feeding a SMART fixture may be cut** — not a downlight, not a strip, not a
+    spot, not a smart fan. Cutting one takes the fixture `unavailable`, hides it from the
+    away defences, and relights it on return.
+  - **"HA sees nothing behind this gang" must never be read as "this gang is dumb."** The 13
+    living-room downlights are smart, Aqara-app-only, and invisible to HA (REQ-LR-005). A
+    gang feeding them looks empty from inside Home Assistant and is not.
+  - **The away defences must not lose rooms.** A room whose gang is cut cannot be seen or
+    corrected by the 5-minute away backstop (`1786104000001`) or by the ghost-light
+    escalation (`1786190000001`). Switching a room off by cutting its power is not the same
+    as switching its lights off; it is switching the room out of the protection.
+  - **Nothing may be cut that the house cannot prove it can restore.** `script.restore_power`
+    is the only way back, and it is currently failing on part of its own list.
+  - **The departure must not be able to stall or abort.** Whatever is added carries
+    `continue_on_error: true`, like the light, fan and TV steps before it. The steps after it
+    close the living-room blind and arm House Away.
+- **KEITH IS NOT OVERRULING THE ORIGINAL DECISION HERE — HE IS INVOKING ITS OWN ESCAPE
+  CLAUSE, AND THAT IS THE POINT OF THIS ENTRY.** Unlike the fans (REQ-HOUSE-027), where the
+  2026-08-02 rationale had to be overruled, the gang exclusion **anticipated this exact
+  request and pre-approved it, conditionally**. The original words, quoted exactly from
+  `script.leaving_home`'s own `description:` (written in `418dd81`, 2026-08-02 22:35:47 +0800,
+  and still present today):
+  > *"Deliberately NOT touched: the \*\_power wall gangs (cutting them makes smart devices
+  > unavailable) ... every unrenamed aqara_wall_switch_h1_pro_\* gang (the 2026-07-26 rename
+  > walkaround is unfinished, so their loads are unknown -- **add confirmed dumb-load gangs
+  > once it resumes**)"*
+
+  **So the answer to "can we also add the switches that power the dumb lights?" is: yes, that
+  was always the plan — for the gangs confirmed to feed dumb loads. The condition is that the
+  rename walkaround resumes, and it has not.** The 2026-07-26 walkaround stopped part-way
+  (see the session-state memory note) and no gang has been identified since 2026-08-11, when
+  `1313373` mapped the two Common Toilet gangs. **This requirement is therefore recordable in
+  full and buildable only in the sliver below.**
+- **What is actually buildable today, and what is not — verified live 2026-08-12:**
+
+  | Group | Count | Buildable? |
+  |---|---|---|
+  | Gangs confirmed to feed a **dumb light** | **0** | **No — there is nothing to add.** Not one gang in the house has been confirmed to feed a dumb light |
+  | Gangs confirmed to feed a **dumb load of any kind** | **1** — `light.study_fan_power` | **Yes** — and it is the one Keith named by hand. But see risk 3 and open question (b): `script.restore_power` switches it back **on** at every arrival |
+  | Gangs confirmed to feed a **smart** load | 10 named `*_power` gangs | **No — excluded by the hazard, not by the walkaround** |
+  | Gangs of **unknown** load | **18** (16 `aqara_wall_switch_h1_pro*`, 2 `aqara_wall_switch_d1*`) | **No — blocked on the 2026-07-26 rename walkaround** |
+
+  **Read that top row twice.** The literal subject of Keith's sentence — *"the switches that
+  powers the dumb lights"* — currently resolves to an **empty list**. The Study fan is the
+  whole of what can be delivered now, and it is a fan, not a light.
+- **Evidence, gathered live and from the recorder 2026-08-12 (GET only):**
+  - **The gang population, enumerated from the running system.** 29 gang entities. **11
+    named:** `light.mt_down_main_power`, `light.mt_down_shower_power`,
+    `light.mbr_down_2_power`, `light.mbr_down_3_power`, `light.ct_down_power_1`,
+    `light.ct_down_power_2`, `light.study_fan_power`, `light.study_skylight_power`,
+    `light.study_desk_strip_power`, `light.br2_fan_power`, `light.br2_spot_power`. **18
+    unnamed**, all still carrying the factory friendly name *"Aqara Wall Switch H1 Pro"* or
+    *"Aqara Wall Switch D1"*: `light.aqara_wall_switch_h1_pro`, `_2`, `_3`, `_12`, `_14`,
+    `_19`, `_20`, `_21`, `_22`, `_25`, `_26`, `_27`, `_28`, `_29`, `_30`, `_31`,
+    `light.aqara_wall_switch_d1`, `light.aqara_wall_switch_d1_2`. Twelve are `on`, four are
+    `off`, and **two (`_12`, `_14`) are themselves `unavailable`** — the numbering gaps are
+    the gangs that *were* renamed before the walkaround stopped.
+  - **The Study fan has no fan entity at all** — a live enumeration returns exactly seven
+    `fan.*` entities and none of them is in the Study. Keith's own phrasing ("the switches
+    that powers the dumb lights, **study fan**") groups it with the dumb loads, correctly.
+  - **RISK 1 IS REAL AND WAS DEMONSTRATED IN THIS HOUSE LAST NIGHT.** `light.br2_spot_power`
+    went `off` at **2026-08-11 21:11:21.7 local**; `light.br2_spot_2` did not report
+    `unavailable` until **21:27:25.6** and `light.br2_spot_1` until **21:27:51.9** — **16.1
+    and 16.5 minutes of Home Assistant believing two dead lights were fine.** Both are still
+    `unavailable` now, and the gang is still off. *(The 2026-08-11/12 analysis measured the
+    same effect at **4.1 ± 0.3 minutes over 25 onsets**. These BR2 readings are four times
+    that. The two figures are not reconciled and this entry does not pretend to reconcile
+    them — see open question (e). Either way the answer is "minutes, not seconds".)*
+  - **RISK 2 IS REAL AND WAS DEMONSTRATED IN THE SAME HOUR.** The same gang went back `on` at
+    **20:18:09.2 local** and both spots reported `on` **5.7 s and 5.4 s later** — they came
+    back **lit**, not off. That is `power_on_behaviour`, which is deliberately ON house-wide
+    (REQ-HOUSE-010), and it reproduces the 2026-08-01 measurement in REQ-HOUSE-002 ("back as
+    `on` within six seconds") to the second. **Cutting a smart-fixture gang on departure
+    therefore means lights coming on by themselves when power returns.**
+  - **RISK 3: the way back is already broken in places.** `script.restore_power`'s own
+    `description:` records that `light.mbr_down_2_power` **has been `unavailable` since
+    2026-08-07T15:23:27Z** — the M3 bridge stopped exposing its endpoint and every run since
+    logs *"Error for call_service at pos 1: Endpoint 13 does not exist (code 139)"*. Live
+    check 2026-08-12: still `unavailable`. The 2026-08-11/12 analysis reports **5 consecutive
+    failed runs** for it and failures for `ct_down_power_1/2` on **2 of 3** runs. **That CT
+    figure is contradicted by the script's own description**, which records the 2026-08-11
+    00:21:43 arrival re-powering *"every gang that was off (mt_down_main, mt_down_shower,
+    ct_down_power_1/2, study_fan) ... within 0.5 s"* — see open question (f). Whichever is
+    right, the principle stands: **anything cut that `restore_power` cannot restore stays
+    dead until Keith walks to the plate.**
+  - **RISK 4: a cut gang is invisible to both away defences, and this is structural, not a
+    bug.** The backstop `1786104000001` guards on `expand(...)` filtered to lights that are
+    `on`; an `unavailable` light is not `on`, so it drops silently out of both the condition
+    and the per-room `light.turn_off` blocks. The ghost escalation `1786190000001` is the
+    rule that *responds to* power cuts, not one that can see through them. **A departure that
+    cuts gangs would remove those rooms from the away protection at the exact moment the
+    house is empty.**
+  - **RISK 5, and the one with the longest tail: the toilet downlight drivers are Thread
+    ROUTERS.** The 2026-08-11/12 analysis reports that last night's apparent **11.7-hour
+    Matter outage was entirely a gang being off**. Cutting gangs at every departure would
+    make that the house's normal state: routers dropping out of the mesh twice a day, and the
+    battery-powered P2s that route through them going `unavailable` with them — which is
+    precisely REQ-HOUSE-017's finding (a gang cut leaves a room motion-blind) applied
+    deliberately and daily rather than by accident.
+  - **`script.restore_power` already switches `light.study_fan_power` back ON at every
+    arrival** — it is item 7 of its target list. So the one buildable piece of this
+    requirement, on its own, produces: fan off when you leave, **fan on again when you get
+    home**, with nobody having asked for that. That is open question (b) in concrete form.
+- **Why / trade-offs:**
+  1. **Keith's reason, as given:** things he owns are still running when he leaves, and the
+     departure does not reach them because it only speaks to smart devices. He is right about
+     the gap and he named the mechanism correctly (the switch, not the light).
+  2. **This is the third piece of the 2026-08-02 exclusion block to come off in eleven days,
+     and the pattern is now the most useful thing in this entry.** Fans reversed 2026-08-11
+     (REQ-HOUSE-027, shipped 2026-08-12), gangs challenged 2026-08-12 (here). The three still
+     standing are the **BR2 kids' spots**, **Guest Mode**, and **camera/voice hardware** — see
+     the dismantling table under REQ-HOUSE-004. **Two of those three should be expected to be
+     questioned next**: the BR2 spots rest on the same "kids may be home" reasoning Keith has
+     already overruled once for fans, and nobody has asked him about the camera/voice
+     hardware since the day it was written. Guest Mode is the only one whose rationale is
+     independent of hardware or sleeping children. **Nobody should treat "excluded on
+     2026-08-02" as a closed question.**
+  3. **The honest cost of doing this properly is a walkaround, not a code change.** The
+     implementation is trivial — a `light.turn_off` over a list. **The list is the entire
+     problem**, and the list can only be produced by someone standing at each of 18 wall
+     plates, pressing a gang, and writing down what went dark. Until then the requirement is
+     recorded, agreed in principle by its own 2026-08-02 precondition, and undeliverable.
+  4. **The accepted downside of NOT doing it, stated so it is not lost:** every dumb light in
+     the house stays on through the entire away window, and so does the Study fan. Nothing
+     sweeps them — the away backstop touches only the smart lights it can address. Keith is
+     currently paying that cost every departure, which is why he asked.
+  5. **A structural asymmetry worth naming: this is the first departure change that would act
+     on POWER rather than on a device.** Every other thing the command does is reversible by
+     sending the opposite command. A gang cut is only reversible by a second gang command that
+     may fail (risk 3), and its side effects — unavailability, relighting, mesh loss — are not
+     symmetric with it. The doctrine that a departure is "tidy up, then arm" would become "cut
+     mains, then arm", and that is a different kind of act.
+- **Delivered by:** **nothing — this requirement is not implemented and `script.leaving_home`
+  contains no gang action of any kind.** The components in play:
+
+  | id / entity | alias | role |
+  |---|---|---|
+  | `script.leaving_home` | Leaving Home | the command that would gain the gang step — REQ-HOUSE-004. Its `description:` already carries the 2026-08-02 precondition this requirement invokes |
+  | `light.study_fan_power` | Study Fan Power | **the only confirmed dumb-load gang in the house**, and the one Keith named. `on` at the live check 2026-08-12; last changed 2026-08-11 08:21:43 local by `restore_power` |
+  | `script.restore_power` | Restore Power | the only way back from any cut, and **the reason a cut Study-fan gang comes back on at arrival** (it is in the target list). Currently failing on `light.mbr_down_2_power` |
+  | `1786104000001` | House - Lights off backstop while away | goes blind on a cut gang — an `unavailable` light is not `on`, so the room drops out of the sweep |
+  | `1786190000001` | House - Away ghost light escalation (power cut) | responds to power cuts; cannot act on a room whose power is deliberately off |
+  | the 18 unnamed gangs | *"Aqara Wall Switch H1 Pro" / "D1"* | **the blocker.** Loads unknown; none may be cut until the 2026-07-26 rename walkaround resumes |
+  | `light.br2_fan_power` | Bedroom 2 Fan Power | **contested.** REQ-HOUSE-027 records it as feeding a dumb load "same as the study fan", but `fan.bedroom_2_bedroom_2_fan` exists as a smart entity and was `on` at the live check — see open question (d). **Not a candidate until that is settled** |
+
+- **Status:** **Active — OPEN, NOT BUILT, and only partly buildable** (stated 2026-08-12;
+  ha-analyst investigating). `script.leaving_home` is unchanged with respect to gangs.
+  The dumb-**light** half has an empty scope list and is **blocked on the 2026-07-26 rename
+  walkaround**; the Study-fan half is buildable but entangled with `script.restore_power`.
+- **Acceptance tests** (all **UNRUN**. The enumerated gang list IS the specification — a gang
+  that is not on it must not be cut, and the tests are written so that a wrong list fails
+  rather than passes):
+  - **C1 — scope is an explicit allow-list, and it is empty until someone fills it.** The
+    departure's gang step targets **only** entities on a written, dated list of gangs
+    **confirmed by physical walkaround** to feed a dumb load. As at 2026-08-12 that list is
+    `light.study_fan_power` and nothing else. **A gang appearing in the step that is not on
+    the list is a FAIL**, regardless of whether it behaved.
+  - **C2 — the negative that protects the smart house. NO gang feeding a smart fixture may be
+    cut.** Across a departure, none of `light.mt_down_main_power`,
+    `light.mt_down_shower_power`, `light.mbr_down_2_power`, `light.mbr_down_3_power`,
+    `light.ct_down_power_1`, `light.ct_down_power_2`, `light.study_skylight_power`,
+    `light.study_desk_strip_power`, `light.br2_spot_power`, `light.br2_fan_power` changes
+    state. Any change is a FAIL.
+  - **C3 — the negative that protects the unknown. NO unnamed gang may be cut.** None of the
+    18 `aqara_wall_switch_h1_pro*` / `aqara_wall_switch_d1*` entities changes state across a
+    departure. Any change is a FAIL. **This test must be re-derived from a live enumeration
+    each run** — as gangs get renamed they leave this list and must arrive on C1's by an
+    explicit, dated decision, never by falling off C3.
+  - **C4 — the away defences must not lose coverage.** For each of the 32 lights the away
+    backstop guards, its state 10 minutes after a departure is `off` — **not `unavailable`**.
+    An `unavailable` light in that list is a FAIL even though nothing is lit, because the
+    house can no longer see or correct it.
+  - **C5 — everything cut must be provably restorable.** Immediately after
+    `script.coming_home`, every gang the departure cut reads `on`. Run on **3 consecutive
+    arrivals**. A gang that fails to come back even once is a FAIL and comes straight back out
+    of C1's list — `light.mbr_down_2_power` is the standing example of a gang that has failed
+    this for five days running.
+  - **C6 — no uncontrolled relight on return.** Ten minutes after an arrival, no light behind
+    any cut gang is `on` unless the arrival routine deliberately switched it on. *(This is the
+    test that open question (c) decides the expected result of; until Keith answers, record
+    and report rather than pass/fail.)*
+  - **C7 — nothing else regresses.** The existing light sweep, the seven-fan sweep and the
+    gated TV step (all shipped in `4aaaa4a`) still behave, `script.lr_zip_close` runs, and
+    `input_boolean.house_away` goes `on` in the same run.
+  - **C8 — the departure does not get slower.** `script.leaving_home` completes within the
+    budget REQ-HOUSE-026's A5 sets (20 s), with the gang step carrying
+    `continue_on_error: true`.
+- **Open questions:**
+  1. **(a) Does Keith accept that unknown-load gangs stay OUT until the rename walkaround
+     resumes — and does he want that walkaround restarted to unblock this?** This is the
+     question that decides whether the requirement is a one-line change or a piece of manual
+     work at 18 wall plates. The 2026-08-02 decision already answered the first half in the
+     affirmative *on his behalf*; he has never been shown that sentence. Close-out: Keith is
+     shown the 18-gang list and either schedules the walkaround or agrees the requirement
+     sits open indefinitely.
+  2. **(b) Should a cut gang be restored at arrival, or left off?** Today `restore_power`
+     would restore it — partially and unreliably (risk 3) — and it already switches
+     `light.study_fan_power` on at every arrival, so as things stand "fan off when you leave,
+     fan on when you get home" is what he would get without asking for it. Close-out: Keith
+     says whether arrival should re-power these gangs, and `restore_power`'s Study-fan line is
+     confirmed or removed by his word.
+  3. **(c) Given `power_on_behaviour` is ON, does he want the returning-home relight?** Any
+     gang restored at arrival lights whatever is behind it within about six seconds
+     (measured twice, 2026-08-01 and 2026-08-11). For a dumb light that is arguably the point;
+     for anything else it is an empty house lighting itself. Close-out: Keith answers, and the
+     answer sets C6's expected result.
+  4. **(d) What does `light.br2_fan_power` actually feed?** REQ-HOUSE-027 records it as a dumb
+     load "same reason" as the Study fan, but the house has a smart `fan.bedroom_2_bedroom_2_fan`
+     entity that was `on` at the live check, and `4aaaa4a` now commands it off by name. **Both
+     statements cannot be right.** If the gang feeds that smart fan then cutting it is a
+     smart-fixture cut (C2) **and** redundant with the fan sweep. Close-out: the feed is
+     established by observation, and REQ-HOUSE-027's Delivered-by note is corrected.
+  5. **(e) How long does HA really take to notice a cut gang?** The 2026-08-11/12 analysis
+     says 4.1 ± 0.3 min over 25 onsets; last night's BR2 pair took 16.1 and 16.5 min. If the
+     longer figure is typical of some device families, the blind window after a cut is much
+     worse than assumed and C4 matters more. Close-out: ha-analyst reconciles the two samples.
+  6. **(f) Do the CT gangs restore reliably or not?** The analysis reports
+     `ct_down_power_1/2` failing 2 of 3 `restore_power` runs; `script.restore_power`'s own
+     `description:` records both coming back within 0.5 s at the 2026-08-11 00:21:43 arrival.
+     Close-out: the recorder is re-read over all runs and one of the two claims is withdrawn.
+     **Until then C5 cannot be judged.**
+  7. **(g) Did Keith mean the departure should cut gangs, or did he mean "make sure the dumb
+     lights are off"?** He said *"the switches that powers the dumb lights"*, which is the
+     mechanism, not just the outcome — recorded as stated. But the two are not the same
+     request, and only one of them carries risks 1–5. Close-out: he confirms he means the
+     wall gangs are to be switched off, having been told what a cut costs.
+
 ---
 
 ## Traceability table
@@ -4931,6 +5244,25 @@ below were cleaned up on 2026-08-07 (review fixes F6/F7), and the four automatio
 the same day left no new orphans. The 26 ids in `automations.yaml` and the 26 live
 automations match exactly, and **no alias has drifted since the 2026-08-07 sweep** —
 re-confirmed on 2026-08-11.
+
+**Record pass, 2026-08-12 (REQ-HOUSE-028): NO config changed by this pass, but TWO things a
+reader of this table must know.**
+1. **`4aaaa4a` (2026-08-12 00:21:59 +0800, `scripts.yaml` only) BUILT REQ-HOUSE-026 and
+   REQ-HOUSE-027 — and this table has not been synced against it.** `script.leaving_home`
+   gained a seven-fan `fan.turn_off` (`continue_on_error: true`, one call because they are all
+   Tuya cloud), seven fan light kits joined its light sweep (now 39 entities, not 32), and the
+   TV step became an `if/then` gated on a strict `{{ is_state('media_player.tv', 'on') }}`.
+   **No automation id was added, deleted or re-aliased**, so the automation rows below are
+   unaffected — but the script row and the "not built" language in REQ-HOUSE-026/027 are stale
+   and **a Sync pass is owed**.
+2. **REQ-HOUSE-028 (Keith, 2026-08-12) is stated and NOT built**: the departure should also
+   switch off the wall gangs feeding dumb lights, and the Study fan. **It maps to no row here
+   because there is almost nothing to map it to** — of the house's **29 gangs**, exactly
+   **one** (`light.study_fan_power`) is confirmed to feed a dumb load, **zero** are confirmed
+   to feed a dumb *light*, and **18 have unknown loads** because the 2026-07-26 rename
+   walkaround was never finished. **That unfinished walkaround is now blocking a stated
+   requirement, and it is the single most valuable piece of manual work outstanding on this
+   house.**
 
 **Record pass, 2026-08-11 (REQ-HOUSE-026, REQ-HOUSE-027): NO config changed — no automation,
 script or helper was touched, and no row in this table gained or lost an id.** Both new
@@ -5194,10 +5526,10 @@ appears in the live state list, so nothing is orphaned there either.
 
 | Entity | Alias | Serves |
 |---|---|---|
-| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`** — it cancelled four from `441ebf6` to 2026-08-07), REQ-MT-003 (Down 1 in the cut), REQ-HOUSE-016 (TV off). **NEW 2026-08-11, both OPEN and NEITHER BUILT — the script is unchanged: REQ-HOUSE-026** (its `media_player.turn_off` step has been observed **waking** the TV — 3 of 7 departures, once for 59 min in an away flat — and Keith has ruled the TV comes out of the departure if HA cannot tell whether it is on) and **REQ-HOUSE-027** (it must gain a `fan.turn_off` over **all seven** fans; it has no `fan.` action of any kind today, and the living-room fan was left running through 5 of the last 8 departures). **Its `timer.cancel` is step 2 of 6 and carries no `continue_on_error`, so a stale timer reference here aborts the whole departure — this script must be edited BEFORE any timer helper is deleted**. **A second sequencing caution for the two new changes: the fan step must carry `continue_on_error: true` (the yard fan is permanently `unavailable`), and the 2026-08-11 departure took 78 s with ~75 s unaccounted for around the TV step — a slow or blocking step here delays closing the blind and arming House Away** |
+| `script.leaving_home` | Leaving Home | REQ-HOUSE-004, REQ-LR-004 (clears movie mode), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`** — it cancelled four from `441ebf6` to 2026-08-07), REQ-MT-003 (Down 1 in the cut), REQ-HOUSE-016 (TV off). **NEW 2026-08-11, both OPEN and NEITHER BUILT — the script is unchanged: REQ-HOUSE-026** (its `media_player.turn_off` step has been observed **waking** the TV — 3 of 7 departures, once for 59 min in an away flat — and Keith has ruled the TV comes out of the departure if HA cannot tell whether it is on) and **REQ-HOUSE-027** (it must gain a `fan.turn_off` over **all seven** fans; it has no `fan.` action of any kind today, and the living-room fan was left running through 5 of the last 8 departures). **Its `timer.cancel` is step 2 of 6 and carries no `continue_on_error`, so a stale timer reference here aborts the whole departure — this script must be edited BEFORE any timer helper is deleted**. **A second sequencing caution for the two new changes: the fan step must carry `continue_on_error: true` (the yard fan is permanently `unavailable`), and the 2026-08-11 departure took 78 s with ~75 s unaccounted for around the TV step — a slow or blocking step here delays closing the blind and arming House Away**. **UPDATE 2026-08-12: both of those shipped in `4aaaa4a` and the "the script is unchanged" text above is now STALE — a Sync pass is owed. The sequence is now 8 steps: movie mode off, timer cancels, a 39-entity light sweep (the seven fan light kits joined it), a single 7-fan `fan.turn_off`, the TV `if/then` gated on a strict `is_state('media_player.tv', 'on')`, `script.lr_zip_close`, House Away on.** **NEW 2026-08-12 and NOT built — REQ-HOUSE-028**: it should also switch off the wall gangs feeding dumb lights and the Study fan. It contains **no gang action of any kind**, deliberately since 2026-08-02, and the 2026-08-02 exclusion's own escape clause ("add confirmed dumb-load gangs once [the rename walkaround] resumes") is the precondition that is still unmet |
 | `script.coming_home` | Coming Home | REQ-HOUSE-005, REQ-HOUSE-007 (60% cap), REQ-HOUSE-009/010 (re-power + cleanup), REQ-HOUSE-019 + REQ-HOUSE-023 (**cancels the TWO surviving toilet overrides since `a2c6152`**), REQ-MT-003 (pair-feeds-pair Down 1 cleanup). Same `continue_on_error` caveat |
 | `script.good_night` | Good Night | REQ-HOUSE-006, REQ-LR-004, REQ-HOUSE-027 (**reference only, not a target of the change**: it is the existing `fan.turn_off` precedent — 4 fans + 4 fan light kits, `continue_on_error: true` — and it is deliberately NARROWER than the departure will be, because it leaves the MBR/BR2 bedroom fans running over sleepers) |
-| `script.restore_power` | Restore Power | REQ-HOUSE-002 (incl. CT gangs since `389fe7a`), REQ-HOUSE-009, REQ-HOUSE-010, REQ-MT-003 |
+| `script.restore_power` | Restore Power | REQ-HOUSE-002 (incl. CT gangs since `389fe7a`), REQ-HOUSE-009, REQ-HOUSE-010, REQ-MT-003, **REQ-HOUSE-028 — it is the ONLY way back from any gang cut, and it is currently only partly succeeding: `light.mbr_down_2_power` has been `unavailable` since 2026-08-07T15:23:27Z ("Endpoint 13 does not exist (code 139)") and every run since has failed on it. It also switches `light.study_fan_power` back ON at every arrival, so cutting the Study fan gang at departure gives "fan off when you leave, fan on when you get home" unless Keith says otherwise (REQ-HOUSE-028 open question (b))** |
 | `script.power_cycle_mt_downs` | Power Cycle MT Downlights | REQ-HOUSE-009, REQ-MT-003 (all-three-downs rejoin wait) |
 | `script.power_cycle_mbr_downs` | Power Cycle MBR Downlights | REQ-HOUSE-009 |
 | `script.zip_set_position` | Zip Set Position | REQ-HOUSE-007 |
@@ -5213,7 +5545,10 @@ appears in the live state list, so nothing is orphaned there either.
 | `binary_sensor.house_activity` | House Activity (template, configuration.yaml) | REQ-HOUSE-009 |
 | `light.kitchen_strip_1`, `light.kitchen_strip_2` | Kitchen Strip 1 / 2 | REQ-HOUSE-018 — presence proxy for the out-of-HA kitchen FP2; behavioural weight as a SIGNAL, read by REQ-KITCHEN-001/002 |
 | `light.pl_strip` | Private Lift Strip | REQ-HOUSE-018 — presence proxy for the out-of-HA PL FP2; **consumed by nothing today** (no automation or script reads it; it is only a target of the leaving-home/good-night/away-sweep off-lists) |
-| `fan.living_room_living_room_fan`, `fan.living_room_living_balcony_fan`, `fan.master_bedroom_master_bedroom_fan`, `fan.master_bedroom_master_balcony_fan`, `fan.bedroom_2_bedroom_2_fan`, `fan.bedroom_3_bedroom_3_fan`, `fan.kitchen_yard_fan` | Living Room / Living Balcony / Master Bedroom / Master Balcony / Bedroom 2 / Bedroom 3 / Yard Fan | REQ-HOUSE-027 (**the complete in-scope list for "all fans", enumerated as at 2026-08-11 — a fan that appears live and not here is a defect in this row**), REQ-HOUSE-006 (four of them, via `good_night`). `fan.kitchen_yard_fan` is `unavailable` and has been at all 8 recent departures. **NOT fans and NOT targets:** the study fan (dumb motor behind `light.study_fan_power`) and anything behind `light.br2_fan_power` — reaching them means cutting a gang, which REQ-HOUSE-004 forbids |
+| `fan.living_room_living_room_fan`, `fan.living_room_living_balcony_fan`, `fan.master_bedroom_master_bedroom_fan`, `fan.master_bedroom_master_balcony_fan`, `fan.bedroom_2_bedroom_2_fan`, `fan.bedroom_3_bedroom_3_fan`, `fan.kitchen_yard_fan` | Living Room / Living Balcony / Master Bedroom / Master Balcony / Bedroom 2 / Bedroom 3 / Yard Fan | REQ-HOUSE-027 (**the complete in-scope list for "all fans", enumerated as at 2026-08-11 — a fan that appears live and not here is a defect in this row**), REQ-HOUSE-006 (four of them, via `good_night`). `fan.kitchen_yard_fan` is `unavailable` and has been at all 8 recent departures. **NOT fans and NOT targets:** the study fan (dumb motor behind `light.study_fan_power`) and anything behind `light.br2_fan_power` — reaching them means cutting a gang, which REQ-HOUSE-004 forbids. **UPDATE 2026-08-12: Keith has now asked for exactly that gang cut for the Study fan — REQ-HOUSE-028 — so "out of reach by construction" is no longer a closed answer, it is an open requirement. The `br2_fan_power` half of this sentence is contested: `fan.bedroom_2_bedroom_2_fan` exists as a smart entity and `4aaaa4a` commands it off by name (REQ-HOUSE-028 open question (d)).** |
+| `light.mt_down_main_power`, `light.mt_down_shower_power`, `light.mbr_down_2_power`, `light.mbr_down_3_power`, `light.ct_down_power_1`, `light.ct_down_power_2`, `light.study_skylight_power`, `light.study_desk_strip_power`, `light.br2_spot_power`, `light.br2_fan_power` | Master Toilet Down Main/Shower Power, Master Bedroom Down 2/3 Power, Common Toilet Down Power 1/2, Study Skylight/Desk Strip Power, Bedroom 2 Spot/Fan Power | **The 10 named gangs believed to feed SMART loads.** REQ-HOUSE-002 (9 of them are `restore_power`'s target list), REQ-HOUSE-010, REQ-HOUSE-015, REQ-HOUSE-017, **REQ-HOUSE-028 (these are the gangs that must NOT be cut — acceptance test C2)**. CT feed map PROVEN 2026-08-11 (`1313373`): `ct_down_power_2` feeds both CT downs, `ct_down_power_1` feeds neither and its real load is unknown. **Live demonstration of the hazard, 2026-08-11: `br2_spot_power` off at 21:11:21.7 local → the two BR2 spots did not report `unavailable` until 21:27:25.6 / 21:27:51.9 (16+ min blind), and when the gang went back on at 20:18:09.2 both spots came back `on` — lit — 5.4–5.7 s later.** `light.br2_fan_power` is **contested**: REQ-HOUSE-027 calls it a dumb load, but `fan.bedroom_2_bedroom_2_fan` exists and is commanded by name (REQ-HOUSE-028 open question (d)) |
+| `light.study_fan_power` | Study Fan Power | **The ONLY gang in the house confirmed to feed a DUMB load** — the Study fan has no `fan.*` entity (verified live 2026-08-12: seven fans exist, none in the Study). REQ-HOUSE-002 (in `restore_power`'s list, so it comes back on at every arrival), REQ-HOUSE-027 (recorded there as out of reach "by construction"), **REQ-HOUSE-028 — Keith named it by hand on 2026-08-12 and it is the entire buildable scope of that requirement today** |
+| 18 unnamed gangs: `light.aqara_wall_switch_h1_pro`, `_2`, `_3`, `_12`, `_14`, `_19`, `_20`, `_21`, `_22`, `_25`, `_26`, `_27`, `_28`, `_29`, `_30`, `_31`, `light.aqara_wall_switch_d1`, `light.aqara_wall_switch_d1_2` | *"Aqara Wall Switch H1 Pro"* / *"Aqara Wall Switch D1"* (factory names — never renamed) | **(unmapped — and that is the finding.)** Their loads are unknown because the **2026-07-26 rename walkaround was never finished**. Enumerated live 2026-08-12: 12 `on`, 4 `off`, **2 (`_12`, `_14`) `unavailable`**. No requirement can name them and none may be cut — **REQ-HOUSE-028 acceptance test C3**. They are the direct blocker on the dumb-light half of REQ-HOUSE-028, whose scope list is consequently **empty**. **"HA sees no smart device behind it" is NOT evidence a gang is dumb** — the 13 LR downlights are smart and invisible to HA (REQ-LR-005) |
 | `media_player.tv` (+ `remote.tv`, and the dead twin `media_player.tv_65_oled`) | TV / TV / TV 65" OLED | REQ-HOUSE-016 (the departure's `media_player.turn_off` target), **REQ-HOUSE-026 — the entity whose state reliability is now a stated decision trigger. Do NOT condition anything on `media_player.tv`, and do NOT delete the twin while the investigation runs: its 2026-08-11 08:16:02 wake is the independent witness.** `remote.tv` is wired to nothing but mirrored the same wake |
 | `sensor.bukit_merah_2hr_forecast`, `sensor.singapore_rain_status` | NEA weather sensors (configuration.yaml) | REQ-BR3-001 (darkness gate) |
 | `sensor.singapore_psi_central` | Singapore PSI Central (REST sensor, configuration.yaml) | (unmapped — informational only; no automation, script, or requirement reads it. Open question for Keith: was PSI meant to gate anything — e.g. closing the zips or a haze alert — or is dashboard display the whole intent?) |
