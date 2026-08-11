@@ -1847,14 +1847,20 @@
 
     THE HATCH, stated rather than hidden. Two service calls that turn the LED
     off and then back on DO share a context id when both are issued inside one
-    automation or script run. Exactly one actor in the house does that today -
-    this room's release/catch-all 1786406400001, via its LED on/off warning
-    fallback (turn_off / 600 ms / turn_on, three times) and its terminal
-    turn_off, which includes the LED - and the arm branch excludes it by
-    checking its `current` run count, selected by attributes.id and NOT
-    entity_id because the slugs are frozen at first alias. Any FUTURE rule that
-    drives a toilet LED both ways within a single run must be added to that
-    exclusion, or it will be able to arm the override.
+    automation or script run. Exactly one actor in YAML does that today - this
+    room's release/catch-all 1786406400001, via its LED on/off warning fallback
+    (turn_off / 600 ms / turn_on, three times) and its terminal turn_off, which
+    includes the LED - and the arm branch excludes it by checking its `current`
+    run count, selected by attributes.id and NOT entity_id because the slugs are
+    frozen at first alias. But YAML is not the whole house: the conversation
+    agent is a DYNAMIC actor, and one Jarvis turn that says "reset the toilet
+    light" issues turn_off then turn_on inside a single conversation context,
+    which is the same fingerprint. It is guarded separately, by the arm branch
+    re-testing the conversation slot (review R1, 2026-08-11) - without that the
+    `or` would let a hatch-arm bypass L3's voice guard entirely, and voice is
+    the thing REQ-HOUSE-022 divergence #3 exists to keep out of the override.
+    Any FUTURE rule that drives a toilet LED both ways within a single run must
+    be added to that exclusion, or it will be able to arm the override.
   triggers:
   - {trigger: state, entity_id: light.mt_led, from: 'off', to: 'on',  id: arm}
   - {trigger: state, entity_id: light.mt_led, from: 'on',  to: 'off', id: release}
@@ -1884,14 +1890,29 @@
   # this house is the physical press being echoed inside the 5 s window, plus
   # exactly one HA actor - handled by the exclusion below.
   #
-  # THE EXCLUSION. The release/catch-all rule for THIS room is the only actor in
-  # the house that drives an LED both ways in a single run: its LED on/off
-  # warning fallback branch (turn_off / 600 ms / turn_on, x3, at :2510-2525 for
-  # the MT and :2935-2950 for the CT), plus its terminal turn_off which includes
-  # the LED. If it is running, an arm-shaped same-context edge is its flash, not
-  # a hand. It is selected by attributes.id, NOT entity_id: the slugs are frozen
-  # at first alias (this one is automation.mt_catch_all_lights_off_after_no_
-  # motion_30_min) and would silently stop matching if renamed.
+  # THE EXCLUSION. In YAML, the release/catch-all rule for THIS room
+  # (1786406400001) is the only actor that drives an LED both ways in a single
+  # run: its LED on/off warning fallback branch (turn_off / 600 ms / turn_on,
+  # x3) and its terminal turn_off, which includes the LED. If it is running, an
+  # arm-shaped same-context edge is its flash, not a hand. It is selected by
+  # attributes.id, NOT entity_id: the slugs are frozen at first alias (this one
+  # is automation.mt_catch_all_lights_off_after_no_motion_30_min) and would
+  # silently stop matching if renamed. Keyed on the rule id, not a line number,
+  # deliberately - the first draft of this comment cited :2510-2525 and was
+  # already ~190 lines stale by the time it was committed.
+  #
+  # THE VOICE TERM is the other half of the exclusion and is NOT optional
+  # (review R1, 2026-08-11). Because this is an `or` branch, a True here means
+  # L1 and L3 are never evaluated - including L3's conversation arm, which
+  # exists precisely because voice must not arm an override (REQ-HOUSE-022
+  # divergence #3: 6 of 8 spurious CT arms in the 10-day pull were Jarvis).
+  # A single agent turn that issues light.turn_off then light.turn_on on this
+  # LED - "reset the toilet light", "cycle it" - puts both calls in ONE
+  # conversation context and so produces from.ctx == to.ctx. Reachable today:
+  # neither LED has an exposure override, so both fall to the domain default
+  # and ARE exposed to conversation, and the Google agent is in active use.
+  # Re-testing the conversation slot inside the hatch closes that. It costs a
+  # genuine wall press nothing - a device echo carries no conversation context.
   #
   # ARM-ONLY, DELIBERATELY. The hatch is gated on trigger.id == 'arm' so the
   # release leg keeps the strict original tests. The asymmetry is the house
@@ -1913,6 +1934,7 @@
         {{ (trigger.id | default('')) == 'arm'
            and trigger.from_state is not none
            and trigger.to_state.context.id == trigger.from_state.context.id
+           and trigger.to_state.context.id not in (states.conversation | map(attribute='context.id') | list)
            and (ca | count == 0 or (ca[0].attributes.get('current', 0) | int(0)) == 0) }}
     - condition: and
       conditions:
@@ -2216,14 +2238,21 @@
 
     THE HATCH, stated rather than hidden. Two service calls that turn the LED
     off and then back on DO share a context id when both are issued inside one
-    automation or script run. Exactly one actor in the house does that today -
-    this room's release/catch-all 1786406400002, via its LED on/off warning
-    fallback (turn_off / 600 ms / turn_on, three times) and its terminal
-    turn_off, which includes the LED - and the arm branch excludes it by
-    checking its `current` run count, selected by attributes.id and NOT
-    entity_id because the slugs are frozen at first alias. Any FUTURE rule that
-    drives a toilet LED both ways within a single run must be added to that
-    exclusion, or it will be able to arm the override.
+    automation or script run. Exactly one actor in YAML does that today - this
+    room's release/catch-all 1786406400002, via its LED on/off warning fallback
+    (turn_off / 600 ms / turn_on, three times) and its terminal turn_off, which
+    includes the LED - and the arm branch excludes it by checking its `current`
+    run count, selected by attributes.id and NOT entity_id because the slugs are
+    frozen at first alias. But YAML is not the whole house: the conversation
+    agent is a DYNAMIC actor, and one Jarvis turn that says "reset the toilet
+    light" issues turn_off then turn_on inside a single conversation context,
+    which is the same fingerprint. It is guarded separately, by the arm branch
+    re-testing the conversation slot (review R1, 2026-08-11) - without that the
+    `or` would let a hatch-arm bypass L3's voice guard entirely, and voice is
+    the thing REQ-HOUSE-022 divergence #3 exists to keep out of the override.
+    This is the room those 6 of 8 spurious Jarvis arms were measured in. Any
+    FUTURE rule that drives a toilet LED both ways within a single run must be
+    added to that exclusion, or it will be able to arm the override.
   triggers:
   - {trigger: state, entity_id: light.ct_led, from: 'off', to: 'on',  id: arm}
   - {trigger: state, entity_id: light.ct_led, from: 'on',  to: 'off', id: release}
@@ -2253,14 +2282,30 @@
   # this house is the physical press being echoed inside the 5 s window, plus
   # exactly one HA actor - handled by the exclusion below.
   #
-  # THE EXCLUSION. The release/catch-all rule for THIS room is the only actor in
-  # the house that drives an LED both ways in a single run: its LED on/off
-  # warning fallback branch (turn_off / 600 ms / turn_on, x3, at :2510-2525 for
-  # the MT and :2935-2950 for the CT), plus its terminal turn_off which includes
-  # the LED. If it is running, an arm-shaped same-context edge is its flash, not
-  # a hand. It is selected by attributes.id, NOT entity_id: the slugs are frozen
-  # at first alias (this one is automation.ct_catch_all_lights_off_after_no_
-  # motion_30_min) and would silently stop matching if renamed.
+  # THE EXCLUSION. In YAML, the release/catch-all rule for THIS room
+  # (1786406400002) is the only actor that drives an LED both ways in a single
+  # run: its LED on/off warning fallback branch (turn_off / 600 ms / turn_on,
+  # x3) and its terminal turn_off, which includes the LED. If it is running, an
+  # arm-shaped same-context edge is its flash, not a hand. It is selected by
+  # attributes.id, NOT entity_id: the slugs are frozen at first alias (this one
+  # is automation.ct_catch_all_lights_off_after_no_motion_30_min) and would
+  # silently stop matching if renamed. Keyed on the rule id, not a line number,
+  # deliberately - the first draft of this comment cited :2935-2950 and was
+  # already ~190 lines stale by the time it was committed.
+  #
+  # THE VOICE TERM is the other half of the exclusion and is NOT optional
+  # (review R1, 2026-08-11). Because this is an `or` branch, a True here means
+  # L1 and L3 are never evaluated - including L3's conversation arm, which
+  # exists precisely because voice must not arm an override (REQ-HOUSE-022
+  # divergence #3: 6 of 8 spurious CT arms in the 10-day pull were Jarvis, and
+  # this is the room they were measured in). A single agent turn that issues
+  # light.turn_off then light.turn_on on this LED - "reset the toilet light",
+  # "cycle it" - puts both calls in ONE conversation context and so produces
+  # from.ctx == to.ctx. Reachable today: neither LED has an exposure override,
+  # so both fall to the domain default and ARE exposed to conversation, and the
+  # Google agent is in active use. Re-testing the conversation slot inside the
+  # hatch closes that. It costs a genuine wall press nothing - a device echo
+  # carries no conversation context.
   #
   # ARM-ONLY, DELIBERATELY. The hatch is gated on trigger.id == 'arm' so the
   # release leg keeps the strict original tests. The asymmetry is the house
@@ -2282,6 +2327,7 @@
         {{ (trigger.id | default('')) == 'arm'
            and trigger.from_state is not none
            and trigger.to_state.context.id == trigger.from_state.context.id
+           and trigger.to_state.context.id not in (states.conversation | map(attribute='context.id') | list)
            and (ca | count == 0 or (ca[0].attributes.get('current', 0) | int(0)) == 0) }}
     - condition: and
       conditions:
