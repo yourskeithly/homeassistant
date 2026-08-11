@@ -176,14 +176,32 @@ leaving_home:
     the TV is already off. media_player.tv_65_oled is the read-only oracle for
     that proof - never command it.
 
+    The house_away half of that gate (2026-08-12) is what makes the test survive
+    Keith's actual usage. media_player.tv lags the set powering off by up to 16 s
+    (13 samples against the twin: 0,1,2,2,4,5,5,5,8,8,9,14,16 - a LOWER bound,
+    the twin lags too), and Keith departs by running the command TWICE: 4 of 8
+    departures were double runs, 13/14/19 s apart, all second runs executing
+    fully. On the 'on' test alone, run 1 switches the set off, the entity still
+    reads 'on', run 2's gate passes and its KEY_POWER WAKES the TV. house_away is
+    armed by this script's last step, so any re-run inside the same away period
+    skips the TV leg entirely. This deliberately trades away retrying a failed
+    first command in exchange for never re-firing - the direction Keith already
+    chose ("leave it alone over wake it by accident"). A last_changed age guard
+    CANNOT substitute: the stale value is 'on' with a last_changed hours old, so
+    an age test reads fresh exactly when it is wrong. Do not swap one in.
+
     Since 2026-08-12 every fan goes off too (REQ-HOUSE-027, Keith), reversing
     the original "kids may be sleeping under one" carve-out: Keith was shown
     that rationale and the live cases (BR2 kids' fan at 60%, MBR fan on) and
     accepted the risk, with no bedroom exemption. One single fan.turn_off call
-    for all seven, not seven calls - they are all Tuya CLOUD (the family whose
-    zip motors throw "sign invalid" 500s), so each extra round-trip is another
-    chance to stall the departure, and continue_on_error keeps a Tuya timeout
-    from aborting the script before lr_zip_close and the house_away arm. Their
+    for all seven, not seven steps. NOT because it saves round-trips - HA
+    dispatches one cloud call per entity either way (see restore_power's
+    description) - but because the seven then go out CONCURRENTLY, so the step
+    costs max(latency) instead of sum(latency), and it takes one
+    continue_on_error and one trace node to cover the lot. That matters here:
+    they are all Tuya CLOUD, the family whose zip motors throw "sign invalid"
+    500s, and continue_on_error is what keeps a Tuya timeout from aborting the
+    script before lr_zip_close and the house_away arm. Their
     LIGHT KITS are separate entities and now ride in the light sweep above
     (light.master_bedroom_master_bedroom_fan had been on since 2026-08-09,
     straight through a whole away window). Fans are NOT added to coming_home,
@@ -298,13 +316,19 @@ leaving_home:
       entity_id: light.study_fan_power
   - if:
     - condition: template
-      value_template: "{{ is_state('media_player.tv', 'on') }}"
+      value_template: "{{ is_state('media_player.tv', 'on')
+                          and is_state('input_boolean.house_away', 'off') }}"
     then:
     - action: media_player.turn_off
       continue_on_error: true
       target:
         entity_id: media_player.tv
+  # continue_on_error is NOT optional here: lr_zip_close fires a Tuya CLOUD
+  # scene, the family that throws "sign invalid" 500s. Unguarded, one 500 aborts
+  # the script and house_away below is never armed - no arrival trigger, no /5
+  # ghost backstop, no escalation, and Keith has already left the flat.
   - action: script.lr_zip_close
+    continue_on_error: true
   - action: input_boolean.turn_on
     target:
       entity_id: input_boolean.house_away
