@@ -1821,24 +1821,115 @@
     LED OFF with no downlight movement +/-8 s (12 of 40 offs in the pull were
     grouped, 28 solo). That asymmetry is intentional - a wrong arm costs at
     most a delayed off, a wrong release costs a dark occupied toilet.
+
+    2026-08-11 (REQ-HOUSE-025 F1) - THE ARM HATCH, because fast presses were
+    being thrown away. HA's Entity._context_recent_time is 5 s, so for 5 s after
+    any service call to the LED every state write for it - a genuine wall press
+    included - carries HA's context: a non-null parent_id AND a context.id still
+    sitting in the commanding automation's own slot. Both ownership tests
+    rejected such a press, and Keith's gesture is structurally guaranteed to
+    land there: the on-rule commands the LED 0.13 s after the P2 sees him enter,
+    and his off-then-on arrives 0.8-2.8 s later. Measured n=144 over 10 days -
+    13 inherited-context device reports at dt 0.29-4.70 s against 131 clean ones
+    at dt >= 5.48 s, perfectly separated at 5.00 s - and proven at trace level:
+    a latch run at 14:23:06.920938Z with trigger/0 = arm stopped at condition/0
+    360 us in. Fixing only the parent_id test would have been a NO-OP; the
+    context-slot test rejects the same press by itself, so BOTH are now behind
+    an `or`. The new first branch is usable only by an arm and asks one
+    structural question: from_state.context.id == to_state.context.id, i.e. the
+    LED moved TWICE inside one context - which one service call cannot produce
+    (it writes one row) and a chained automation cannot either (a rule triggered
+    by another rule mints its own context id). The release leg is UNCHANGED and
+    still needs a parent-less, unowned LED off - same asymmetry as above, and
+    the release leg is proven working 2026-08-11 22:13:50. NO timing constant is
+    introduced anywhere: the test is structural, so an HA change to
+    _context_recent_time cannot invalidate it.
+
+    THE HATCH, stated rather than hidden. Two service calls that turn the LED
+    off and then back on DO share a context id when both are issued inside one
+    automation or script run. Exactly one actor in the house does that today -
+    this room's release/catch-all 1786406400001, via its LED on/off warning
+    fallback (turn_off / 600 ms / turn_on, three times) and its terminal
+    turn_off, which includes the LED - and the arm branch excludes it by
+    checking its `current` run count, selected by attributes.id and NOT
+    entity_id because the slugs are frozen at first alias. Any FUTURE rule that
+    drives a toilet LED both ways within a single run must be added to that
+    exclusion, or it will be able to arm the override.
   triggers:
   - {trigger: state, entity_id: light.mt_led, from: 'off', to: 'on',  id: arm}
   - {trigger: state, entity_id: light.mt_led, from: 'on',  to: 'off', id: release}
+  # REQ-HOUSE-025 F1 (2026-08-11). THE ARM HATCH. Everything below the `or` is
+  # the original pair of ownership tests, unchanged; the first branch is a new,
+  # narrower alternative route that only an ARM can take.
+  #
+  # THE DEFECT IT CLOSES. HA's Entity._context_recent_time is 5 s: for 5 s after
+  # any service call to an entity, EVERY state write for that entity - including
+  # a genuine wall press - is stamped with HA's context, i.e. a non-null
+  # parent_id and a context.id that is usually still sitting in the commanding
+  # automation's own context slot. Both original tests therefore reject the
+  # press. Keith's arming gesture is structurally guaranteed to land inside that
+  # window: the on-rule commands the LED 0.13 s after the P2 sees him walk in,
+  # and his off-then-on lands 0.8-2.8 s later. Measured over 10 days, n=144:
+  # 13 device reports carried an inherited context at dt 0.29-4.70 s, 131 were
+  # clean at dt >= 5.48 s - perfect separation at the 5.00 s boundary. Proven at
+  # trace level: latch run 14:23:06.920938Z, trigger/0 = arm, stopped at
+  # condition/0, finished 360 us later. Amending only the parent_id test is a
+  # NO-OP - the context-slot test rejects the same press on its own.
+  #
+  # WHY from.ctx == to.ctx IS SAFE AS AN OWNERSHIP PROOF. It says the entity
+  # moved TWICE inside one context. A single service call cannot produce that:
+  # it writes one state row for the target. A chained automation cannot either -
+  # a rule triggered by another rule mints its OWN context id for its calls. So
+  # the pattern means the LED went off and back on within one HA run, which in
+  # this house is the physical press being echoed inside the 5 s window, plus
+  # exactly one HA actor - handled by the exclusion below.
+  #
+  # THE EXCLUSION. The release/catch-all rule for THIS room is the only actor in
+  # the house that drives an LED both ways in a single run: its LED on/off
+  # warning fallback branch (turn_off / 600 ms / turn_on, x3, at :2510-2525 for
+  # the MT and :2935-2950 for the CT), plus its terminal turn_off which includes
+  # the LED. If it is running, an arm-shaped same-context edge is its flash, not
+  # a hand. It is selected by attributes.id, NOT entity_id: the slugs are frozen
+  # at first alias (this one is automation.mt_catch_all_lights_off_after_no_
+  # motion_30_min) and would silently stop matching if renamed.
+  #
+  # ARM-ONLY, DELIBERATELY. The hatch is gated on trigger.id == 'arm' so the
+  # release leg keeps the strict original tests. The asymmetry is the house
+  # rule: a wrong arm costs at most a delayed off, a wrong release costs a dark
+  # occupied toilet. The release leg is proven working (2026-08-11 22:13:50),
+  # so it is left alone.
+  #
+  # NO TIMING CONSTANT IS INTRODUCED. Nothing here reads or hard-codes the 5 s
+  # window; the test is purely structural, so an HA change to
+  # _context_recent_time cannot invalidate it.
   conditions:
-  - condition: template
-    value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
-  # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
-  # automation/script rewrites its own context slot within a second of a long
-  # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
-  # after the ct_led off, so this same test after a delay returns False and lets
-  # an HA sweep masquerade as a hand press - which now blacks out the room.
-  # Moving it into actions: silently reintroduces that defect.
-  - condition: template
-    value_template: >-
-      {% set ctx = trigger.to_state.context.id %}
-      {{ ctx not in (states.automation   | map(attribute='context.id') | list)
-         and ctx not in (states.script       | map(attribute='context.id') | list)
-         and ctx not in (states.conversation | map(attribute='context.id') | list) }}
+  - condition: or
+    conditions:
+    - condition: template
+      value_template: >-
+        {% set ca = states.automation
+                    | selectattr('attributes.id', 'defined')
+                    | selectattr('attributes.id', 'eq', '1786406400001') | list %}
+        {{ (trigger.id | default('')) == 'arm'
+           and trigger.from_state is not none
+           and trigger.to_state.context.id == trigger.from_state.context.id
+           and (ca | count == 0 or (ca[0].attributes.get('current', 0) | int(0)) == 0) }}
+    - condition: and
+      conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
+      # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
+      # automation/script rewrites its own context slot within a second of a long
+      # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
+      # after the ct_led off, so this same test after a delay returns False and lets
+      # an HA sweep masquerade as a hand press - which now blacks out the room.
+      # Moving it into actions: silently reintroduces that defect.
+      - condition: template
+        value_template: >-
+          {% set ctx = trigger.to_state.context.id %}
+          {{ ctx not in (states.automation   | map(attribute='context.id') | list)
+             and ctx not in (states.script       | map(attribute='context.id') | list)
+             and ctx not in (states.conversation | map(attribute='context.id') | list) }}
   actions:
   - choose:
     - conditions: [{condition: trigger, id: arm}]
@@ -2097,24 +2188,117 @@
     the timer cancel is conditional. The ownership tests plus the re-arm guard
     and the solo-press test after the 8 s delay are what keep an HA or hub
     group-off from masquerading as that press.
+
+    2026-08-11 (REQ-HOUSE-025 F1) - THE ARM HATCH, applied to both toilets in
+    one edit (REQ-HOUSE-022), because fast presses were being thrown away. HA's
+    Entity._context_recent_time is 5 s, so for 5 s after any service call to the
+    LED every state write for it - a genuine wall press included - carries HA's
+    context: a non-null parent_id AND a context.id still sitting in the
+    commanding automation's own slot. Both ownership tests rejected such a
+    press, and Keith's gesture is structurally guaranteed to land there: the
+    on-rule commands the LED 0.13 s after the P2 sees him enter, and his
+    off-then-on arrives 0.8-2.8 s later. Measured n=144 over 10 days - 13
+    inherited-context device reports at dt 0.29-4.70 s against 131 clean ones at
+    dt >= 5.48 s, perfectly separated at 5.00 s - and proven at trace level: a
+    latch run at 14:23:06.920938Z with trigger/0 = arm stopped at condition/0
+    360 us in. Fixing only the parent_id test would have been a NO-OP; the
+    context-slot test rejects the same press by itself, so BOTH are now behind
+    an `or`. The new first branch is usable only by an arm and asks one
+    structural question: from_state.context.id == to_state.context.id, i.e. the
+    LED moved TWICE inside one context - which one service call cannot produce
+    (it writes one row) and a chained automation cannot either (a rule triggered
+    by another rule mints its own context id). The release leg is UNCHANGED and
+    still needs a parent-less, unowned LED off - a wrong arm costs at most a
+    delayed off, a wrong release costs a dark occupied toilet, and the release
+    leg is proven working 2026-08-11 22:13:50. NO timing constant is introduced
+    anywhere: the test is structural, so an HA change to _context_recent_time
+    cannot invalidate it.
+
+    THE HATCH, stated rather than hidden. Two service calls that turn the LED
+    off and then back on DO share a context id when both are issued inside one
+    automation or script run. Exactly one actor in the house does that today -
+    this room's release/catch-all 1786406400002, via its LED on/off warning
+    fallback (turn_off / 600 ms / turn_on, three times) and its terminal
+    turn_off, which includes the LED - and the arm branch excludes it by
+    checking its `current` run count, selected by attributes.id and NOT
+    entity_id because the slugs are frozen at first alias. Any FUTURE rule that
+    drives a toilet LED both ways within a single run must be added to that
+    exclusion, or it will be able to arm the override.
   triggers:
   - {trigger: state, entity_id: light.ct_led, from: 'off', to: 'on',  id: arm}
   - {trigger: state, entity_id: light.ct_led, from: 'on',  to: 'off', id: release}
+  # REQ-HOUSE-025 F1 (2026-08-11). THE ARM HATCH. Everything below the `or` is
+  # the original pair of ownership tests, unchanged; the first branch is a new,
+  # narrower alternative route that only an ARM can take.
+  #
+  # THE DEFECT IT CLOSES. HA's Entity._context_recent_time is 5 s: for 5 s after
+  # any service call to an entity, EVERY state write for that entity - including
+  # a genuine wall press - is stamped with HA's context, i.e. a non-null
+  # parent_id and a context.id that is usually still sitting in the commanding
+  # automation's own context slot. Both original tests therefore reject the
+  # press. Keith's arming gesture is structurally guaranteed to land inside that
+  # window: the on-rule commands the LED 0.13 s after the P2 sees him walk in,
+  # and his off-then-on lands 0.8-2.8 s later. Measured over 10 days, n=144:
+  # 13 device reports carried an inherited context at dt 0.29-4.70 s, 131 were
+  # clean at dt >= 5.48 s - perfect separation at the 5.00 s boundary. Proven at
+  # trace level: latch run 14:23:06.920938Z, trigger/0 = arm, stopped at
+  # condition/0, finished 360 us later. Amending only the parent_id test is a
+  # NO-OP - the context-slot test rejects the same press on its own.
+  #
+  # WHY from.ctx == to.ctx IS SAFE AS AN OWNERSHIP PROOF. It says the entity
+  # moved TWICE inside one context. A single service call cannot produce that:
+  # it writes one state row for the target. A chained automation cannot either -
+  # a rule triggered by another rule mints its OWN context id for its calls. So
+  # the pattern means the LED went off and back on within one HA run, which in
+  # this house is the physical press being echoed inside the 5 s window, plus
+  # exactly one HA actor - handled by the exclusion below.
+  #
+  # THE EXCLUSION. The release/catch-all rule for THIS room is the only actor in
+  # the house that drives an LED both ways in a single run: its LED on/off
+  # warning fallback branch (turn_off / 600 ms / turn_on, x3, at :2510-2525 for
+  # the MT and :2935-2950 for the CT), plus its terminal turn_off which includes
+  # the LED. If it is running, an arm-shaped same-context edge is its flash, not
+  # a hand. It is selected by attributes.id, NOT entity_id: the slugs are frozen
+  # at first alias (this one is automation.ct_catch_all_lights_off_after_no_
+  # motion_30_min) and would silently stop matching if renamed.
+  #
+  # ARM-ONLY, DELIBERATELY. The hatch is gated on trigger.id == 'arm' so the
+  # release leg keeps the strict original tests. The asymmetry is the house
+  # rule: a wrong arm costs at most a delayed off, a wrong release costs a dark
+  # occupied toilet. The release leg is proven working (2026-08-11 22:13:50),
+  # so it is left alone.
+  #
+  # NO TIMING CONSTANT IS INTRODUCED. Nothing here reads or hard-codes the 5 s
+  # window; the test is purely structural, so an HA change to
+  # _context_recent_time cannot invalidate it.
   conditions:
-  - condition: template
-    value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
-  # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
-  # automation/script rewrites its own context slot within a second of a long
-  # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
-  # after the ct_led off, so this same test after a delay returns False and lets
-  # an HA sweep masquerade as a hand press - which now blacks out the room.
-  # Moving it into actions: silently reintroduces that defect.
-  - condition: template
-    value_template: >-
-      {% set ctx = trigger.to_state.context.id %}
-      {{ ctx not in (states.automation   | map(attribute='context.id') | list)
-         and ctx not in (states.script       | map(attribute='context.id') | list)
-         and ctx not in (states.conversation | map(attribute='context.id') | list) }}
+  - condition: or
+    conditions:
+    - condition: template
+      value_template: >-
+        {% set ca = states.automation
+                    | selectattr('attributes.id', 'defined')
+                    | selectattr('attributes.id', 'eq', '1786406400002') | list %}
+        {{ (trigger.id | default('')) == 'arm'
+           and trigger.from_state is not none
+           and trigger.to_state.context.id == trigger.from_state.context.id
+           and (ca | count == 0 or (ca[0].attributes.get('current', 0) | int(0)) == 0) }}
+    - condition: and
+      conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and trigger.to_state.context.parent_id is none }}"
+      # L3 - MUST stay in conditions:. Evaluated at trigger time. The owning
+      # automation/script rewrites its own context slot within a second of a long
+      # run's service calls: 2026-08-05 08:26:01 the away sweep's slot moved 0.31 s
+      # after the ct_led off, so this same test after a delay returns False and lets
+      # an HA sweep masquerade as a hand press - which now blacks out the room.
+      # Moving it into actions: silently reintroduces that defect.
+      - condition: template
+        value_template: >-
+          {% set ctx = trigger.to_state.context.id %}
+          {{ ctx not in (states.automation   | map(attribute='context.id') | list)
+             and ctx not in (states.script       | map(attribute='context.id') | list)
+             and ctx not in (states.conversation | map(attribute='context.id') | list) }}
   actions:
   - choose:
     - conditions: [{condition: trigger, id: arm}]
@@ -2274,10 +2458,17 @@
     Nothing in this house supports flash: or effect: - both LEDs report
     supported_features 0 and all five downlights report 32 (TRANSITION only),
     effect_list None - so the warning has to be scripted. The dip is chosen
-    over off/on for four independent reasons. (1) It produces no on->off state
-    transition, so it is not even a trigger match for the long-visit latch
-    (1786320000001), the relight rule (1786320000002) or the room-went-dark
-    cancel (1786500000001) - they are designed out, not merely guarded. (2) It cannot
+    over off/on for four independent reasons. (1) The DIP produces no on->off
+    state transition, so where the dip runs it is not even a trigger match for
+    the long-visit latch (1786320000001), the relight rule (1786320000002) or
+    the room-went-dark cancel (1786500000001) - they are designed out, not
+    merely guarded. CORRECTED 2026-08-11 (REQ-HOUSE-025): that claim holds for
+    the brightness-dip branch ONLY, and the sentence used to overstate it as
+    true of this rule as a whole. The LED on/off FALLBACK branch below toggles
+    light.mt_led six times, and every one of those edges IS a trigger match for
+    the latch - three arm-shaped, three release-shaped. What stops them is the
+    latch's ownership tests, and now also the latch's arm hatch, which excludes
+    this rule by name for exactly this reason. (2) It cannot
     reach the away ghost escalation (1786190000001), whose guard is only
     parent_id/user_id and which WOULD pass on a sweep-driven run (a time_pattern
     trigger carries no context, so parent_id is None) - an off->on edge on
@@ -2698,10 +2889,17 @@
     Nothing in this house supports flash: or effect: - both LEDs report
     supported_features 0 and all five downlights report 32 (TRANSITION only),
     effect_list None - so the warning has to be scripted. The dip is chosen
-    over off/on for four independent reasons. (1) It produces no on->off state
-    transition, so it is not even a trigger match for the long-visit latch
-    (1786320000003), the relight rule (1786320000006) or the room-went-dark
-    cancel (1786500000002) - they are designed out, not merely guarded. (2) No CT
+    over off/on for four independent reasons. (1) The DIP produces no on->off
+    state transition, so where the dip runs it is not even a trigger match for
+    the long-visit latch (1786320000003), the relight rule (1786320000006) or
+    the room-went-dark cancel (1786500000002) - they are designed out, not
+    merely guarded. CORRECTED 2026-08-11 (REQ-HOUSE-025): that claim holds for
+    the brightness-dip branch ONLY, and the sentence used to overstate it as
+    true of this rule as a whole. The LED on/off FALLBACK branch below toggles
+    light.ct_led six times, and every one of those edges IS a trigger match for
+    the latch - three arm-shaped, three release-shaped. What stops them is the
+    latch's ownership tests, and now also the latch's arm hatch, which excludes
+    this rule by name for exactly this reason. (2) No CT
     downlight is in the away ghost escalation's trigger list, so this room's dip
     has strictly less exposure than the MT's. The override is still cancelled
     before the turn_off, for symmetry and so the two rooms cannot drift.
