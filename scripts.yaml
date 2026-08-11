@@ -251,11 +251,22 @@ coming_home:
     unconditional version waited on permanently-unavailable bulbs (mbr_down_1)
     and blind-switched off all 7 suspects 90s into every arrival, killing lights
     people had just turned on. Now a normal arrival (nothing cut) skips the
-    cleanup entirely and the zip leg is never delayed. The CT gang->down mapping
-    is unproven (pair feeds pair), so EITHER cut CT gang maps to BOTH ct_down_1
-    and ct_down_2 for cleanup - switching off an already-off down is harmless.
-    mt_down_1 (bridged 2026-08-04) gets the same pair-feeds-pair treatment on
-    the MT side: its feed gang is UNPROVEN, so EITHER cut MT gang also maps to
+    cleanup entirely and the zip leg is never delayed.
+
+    The CT gang->down map was PROVEN 2026-08-11 and is no longer pair-feeds-pair:
+    ct_down_power_2 feeds BOTH ct downlights, ct_down_power_1 feeds NEITHER, so
+    gang 1 maps to the empty list. Evidence is the 2026-08-10 06:55-07:10
+    sequence: both gangs off 06:55:59 -> both downs unavailable 06:59:51/53 (4.0
+    min, matching the house-wide 4.1 +/- 0.3 min gang-off->unavailable latency);
+    gang 1 alone restored 07:00:20 and both downs stayed DEAD its whole 9.4 min,
+    so gang 1 cannot power them; gang 2 on at 07:09:46 -> ct_down_2 back in 10 s
+    and ct_down_1 in 37 s. Five further clean gang-1-off-alone intervals left both
+    downs alive. So a gang 1 cut relights nothing and needs no cleanup, while a
+    gang 2 cut relights both (power_on_behaviour is deliberately ON) and still
+    maps to both. mt_down_1 (bridged 2026-08-04) keeps the pair-feeds-pair
+    treatment on the MT side: its feed gang is UNPROVEN - there are still zero
+    single-gang MT intervals over 5 min in retention, so the passive proof that
+    settled CT cannot arrive for MT - so EITHER cut MT gang also maps to
     mt_down_1 for cleanup alongside that gang's proven down.
   mode: single
   sequence:
@@ -271,7 +282,7 @@ coming_home:
             'light.mt_down_shower_power': ['light.mt_down_3', 'light.mt_down_1'],
             'light.mbr_down_2_power': ['light.mbr_down_2'],
             'light.mbr_down_3_power': ['light.mbr_down_3'],
-            'light.ct_down_power_1': ['light.ct_down_1', 'light.ct_down_2'],
+            'light.ct_down_power_1': [],
             'light.ct_down_power_2': ['light.ct_down_1', 'light.ct_down_2']}
            | dictsort | selectattr('0', 'in', cut_gangs)
            | map(attribute='1') | sum(start=[]) | unique | list }}
@@ -475,10 +486,32 @@ restore_power:
     The Common Toilet gangs (ct_down_power_1/2, formerly
     aqara_wall_switch_h1_pro_6/7 on the CT wall plate that also carries ct_led)
     were identified and added 2026-08-04 after a 2026-08-03 07:51 physical
-    plate press cut mains to ct_down_1/2. Which gang feeds which down is
-    UNPROVEN -- both were re-powered together -- so treat the pair as jointly
-    feeding the pair; do not power-cycle one gang to find out without checking
-    both downs are safe to drop.
+    plate press cut mains to ct_down_1/2. Which gang feeds which was PROVEN on
+    2026-08-11: ct_down_power_2 feeds BOTH downs, ct_down_power_1 feeds NEITHER.
+    The 2026-08-10 06:55-07:10 sequence settles it -- both gangs off 06:55:59 ->
+    both downs unavailable 06:59:51/53; gang 1 alone back on 07:00:20 and both
+    downs stayed dead for its full 9.4 min; gang 2 on 07:09:46 -> ct_down_2 back
+    in 10 s, ct_down_1 in 37 s.
+
+    ct_down_power_1 IS DELIBERATELY STILL IN THE LIST BELOW even though it feeds
+    neither downlight. What it does feed is unknown, so it is not established to
+    be a dumb load, and dropping it would mean a gang that was cut (by hand or by
+    an older escalation) never gets restored on arrival. Switching an already-on
+    gang on is a no-op, so keeping it costs nothing. Do not remove it on the
+    strength of the feed proof alone -- that proof says only that no CT downlight
+    depends on it.
+
+    light.mbr_down_2_power HAS BEEN unavailable since 2026-08-07T15:23:27Z: the M3
+    bridge stopped exposing its endpoint, and every run since logs "Error for
+    call_service at pos 1: Endpoint 13 does not exist (code 139)". It is KEPT in
+    the target on purpose - the bridge may re-expose endpoint 13, and a silent
+    removal would be forgotten. This is noise, not breakage: the whole list is a
+    single call, continue_on_error is set, and HA dispatches per entity, so the
+    other eight gangs are switched on regardless. Verified on the 2026-08-11
+    00:21:43 arrival - four days into the outage, every gang that was off
+    (mt_down_main, mt_down_shower, ct_down_power_1/2, study_fan) came on within
+    0.5 s. If the endpoint is still missing once the bridge is re-paired, re-point
+    this at the new entity rather than deleting the line.
 
     select.mt_down_1_power_on_behaviour verified 'on' 2026-08-04 (the day
     mt_down_1 was bridged via the M3); its feed gang is unproven, but both MT
