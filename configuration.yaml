@@ -20,6 +20,10 @@ scene: !include scenes.yaml
 # 1786320000004, 1786300000001, 1786320000005). Do NOT reintroduce them
 # without reading the REQ-HOUSE-023 entry in docs/REQUIREMENTS.md first - a
 # second override mechanism is precisely what he asked to be rid of.
+# SEE ALSO the 2026-08-12 note further down this block: REQ-HOUSE-025 R1b added
+# two 90 s relight-SUPPRESSION timers here. They are not overrides and do not
+# reintroduce what was deleted - but they do re-add anti-relight suppression, on
+# Keith's own explicit reversal. The argument is at the timers themselves.
 #
 # What remains is Keith's two-scenario spec, identical in both rooms
 # (REQ-HOUSE-022 is a standing directive that the MT and CT run the same
@@ -57,6 +61,46 @@ timer:
     name: CT Long Visit Override
     duration: "00:45:00"
     restore: true
+
+  # 2026-08-12 (REQ-HOUSE-025 R1b) - A SECOND, SMALLER TIMER PER ROOM JOINS THIS
+  # BLOCK, AND IT IS NOT A SECOND OVERRIDE. Read this before concluding that the
+  # warning above forbids it. These do the OPPOSITE of an override: they suppress
+  # motion RELIGHTING for 90 s after a hand LED-off. They never hold a light on,
+  # nothing stands down while they run, and they cannot keep a room lit. What
+  # Keith asked to be rid of on 2026-08-07 was a second mechanism that could HOLD
+  # a room; this one structurally cannot.
+  #
+  # It does, however, RE-ADD anti-relight suppression, which REQ-HOUSE-023
+  # decision 2 deliberately deleted ("nothing anywhere in the house now
+  # suppresses a turn-ON"), and it runs AT NIGHT TOO, which reverses Keith's
+  # 2026-08-02 preference that motion always relights at night. BOTH REVERSALS
+  # ARE HIS OWN EXPLICIT CHOICE, MADE 2026-08-12, after being shown that his own
+  # exit re-trips the P2 and relights the room roughly one release in five. He
+  # was asked about the night case specifically and chose ALL HOURS. There is
+  # therefore NO time condition anywhere in this feature - do not "restore" one.
+  #
+  # 90 s IS DERIVED, NOT GUESSED. The measured MT re-trips after a release landed
+  # at +68.6 s and +76.1 s, so 60 s misses both. Above 90 s the MT gains nothing
+  # (14 -> 14 -> 16 at 60 / 90 / 120 s) while the CT's exposure - a genuine
+  # re-entry being ignored - keeps rising. 90 s is the knee.
+  #
+  # restore: false DELIBERATELY, and it is the OPPOSITE of the shower holds
+  # above. That difference is the point. An override surviving a restart protects
+  # an occupant; a SUPPRESSION surviving a restart would come back silently
+  # refusing to light a dark toilet for somebody who never pressed anything. A
+  # restart must never resume suppressing motion lighting.
+  #
+  # Each latch's ARM branch cancels its room's suppression first, so Keith's
+  # off-then-on arming gesture never fights the suppression its own first press
+  # started, and an ACTIVE long-visit override outranks it in the on-rules.
+  mt_relight_suppress:
+    name: MT Relight Suppression
+    duration: "00:01:30"
+    restore: false
+  ct_relight_suppress:
+    name: CT Relight Suppression
+    duration: "00:01:30"
+    restore: false
 
 # SELF-OFF MARKS FOR THE TOILET RELEASE SENSORS (Keith 2026-08-12,
 # REQ-HOUSE-025 R1a). These are stopwatches, not user controls. The latch's

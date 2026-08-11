@@ -142,9 +142,27 @@
     turns it off) and a LONG visit (a hand press on the dumb LED arms
     timer.ct_shower_hold, which lights the room on the hour's ladder even in
     daylight and holds it until 30 min of quiet or a manual LED off). Nothing
-    now suppresses motion lighting, so the old night bypass has no starter left
+    then suppressed motion lighting, so the old night bypass had no starter left
     to be complementary to and was removed with it. Do not reintroduce a second
     override timer without reading REQ-HOUSE-023 first.
+
+    2026-08-12 (REQ-HOUSE-025 R1b) - MOTION NO LONGER ALWAYS RELIGHTS. A hand
+    LED-off starts timer.ct_relight_suppress for 90 s and this rule stands down
+    while it runs, unless the long-visit override is active. Keith's own exit
+    re-trips the P2 on his way out and this rule put the room straight back on,
+    roughly one release in five. THIS REVERSES REQ-HOUSE-023 decision 2 ("nothing
+    anywhere in the house now suppresses a turn-ON") and, because he chose ALL
+    HOURS, it also reverses his 2026-08-02 preference that motion always relights
+    at night. Both reversals are his explicit choice of 2026-08-12, taken with
+    the night case put to him directly - there is deliberately NO time condition,
+    so do not add one back on the strength of an older paragraph in this
+    description. It is NOT the deleted mechanism returning - the old suppression
+    was 20 min, day-hours-gated and armed by any manual off; this is 90 s, armed
+    only by the latch's release leg, cancelled by the latch's arm branch, and
+    outranked by an active override. The 90 s is derived, not guessed - the
+    measured MT re-trips landed at +68.6 s and +76.1 s, so 60 s misses both,
+    while above 90 s the MT gains nothing (14 -> 14 -> 16 at 60 / 90 / 120 s) and
+    the CT's exposure to an ignored genuine re-entry keeps rising.
   triggers:
   - trigger: state
     entity_id: binary_sensor.ct_p2_occupancy
@@ -172,6 +190,33 @@
   - condition: template
     value_template: '{{ not (states(''light.ct_led'') == ''on'' and states(''light.ct_down_1'')
       == ''on'' and states(''light.ct_down_2'') == ''on'') }}'
+  # RELIGHT SUPPRESSION (Keith 2026-08-12, REQ-HOUSE-025 R1b). A hand LED-off
+  # starts timer.ct_relight_suppress for 90 s and motion does not relight this
+  # room while it runs. Keith's own exit re-trips the P2 on the way out and this
+  # rule put the room back on, roughly one release in five.
+  #
+  # THIS IS A TOP-LEVEL AND, NEVER A NEW ARM OF THE LUX `or` ABOVE. As an `or`
+  # arm it would be a licence to light the room rather than a veto on it, which
+  # is the exact inverse of the requirement.
+  #
+  # ALL HOURS, NIGHT INCLUDED, and that is deliberate: Keith chose it explicitly
+  # on 2026-08-12, reversing his own 2026-08-02 "at night motion always relights"
+  # preference and REQ-HOUSE-023 decision 2 ("nothing anywhere in the house now
+  # suppresses a turn-ON"). There is NO time condition here on purpose - do not
+  # add one back because an older comment in this file says night is exempt.
+  #
+  # THE OVERRIDE OUTRANKS IT. If the long-visit hold is active the suppression is
+  # ignored outright: an armed occupant waving for light must always get it, and
+  # the latch's arm branch cancels the suppression anyway, so this term only
+  # matters in the race between the two.
+  #
+  # THE 90 s IS A CEILING ON THE COST TOO: a genuine re-entry inside 90 s of
+  # switching the lights off gets no light from motion, and Keith accepted that.
+  # The escape is the same one the room already has - press the LED.
+  - condition: template
+    value_template: >-
+      {{ not is_state('timer.ct_relight_suppress', 'active')
+         or is_state('timer.ct_shower_hold', 'active') }}
   actions:
   - if:
     - condition: template
@@ -431,7 +476,10 @@
     manual per-light tweaks made mid-visit, including S100 presses. Until
     2026-08-07 a day-hours manual/S100 off started an anti-relight suppression
     timer and this rule stood down while it ran; that whole mechanism was deleted
-    by REQ-HOUSE-023 (see below), so motion now always relights, at every hour.
+    by REQ-HOUSE-023 (see below). "Motion now always relights, at every hour" was
+    true from 2026-08-07 to 2026-08-12 and IS NO LONGER - a hand LED-off now
+    suppresses relighting for 90 s, at every hour, per REQ-HOUSE-025 R1b at the
+    end of this description. Nothing else suppresses a turn-on.
     The LED is an onoff-only device (cannot dim), so from 23:00-06:00 it stays off
     and the downlights' 12% 2702K tier is the whole night light (Keith 2026-08-02,
     "too bright at night") -- unless all downlights are unreachable (e.g. wall switch
@@ -475,10 +523,27 @@
     turns it off) and a LONG visit (a hand press on the dumb LED arms
     timer.mt_shower_hold, which lights the room on the hour's ladder even in
     daylight and holds it until 30 min of quiet or a manual LED off). Nothing
-    now suppresses motion lighting, so "at night motion always relights" in the
-    paragraph above is now simply true at every hour, and the 23:00 night bypass
-    was removed with the starter it was complementary to. Do not reintroduce a
-    second override timer without reading REQ-HOUSE-023 first.
+    then suppressed motion lighting, and the 23:00 night bypass was removed with
+    the starter it was complementary to. Do not reintroduce a second override
+    timer without reading REQ-HOUSE-023 first.
+
+    2026-08-12 (REQ-HOUSE-025 R1b) - MOTION NO LONGER ALWAYS RELIGHTS. A hand
+    LED-off starts timer.mt_relight_suppress for 90 s and this rule stands down
+    while it runs, unless the long-visit override is active. Keith's own exit
+    re-trips the P2 on his way out and this rule put the room straight back on,
+    roughly one release in five. THIS REVERSES REQ-HOUSE-023 decision 2 ("nothing
+    anywhere in the house now suppresses a turn-ON") and, because he chose ALL
+    HOURS, it also reverses his 2026-08-02 preference that motion always relights
+    at night. Both reversals are his explicit choice of 2026-08-12, taken with
+    the night case put to him directly - there is deliberately NO time condition,
+    so do not add one back on the strength of an older paragraph in this
+    description. It is NOT the deleted mechanism returning - the old suppression
+    was 20 min, day-hours-gated and armed by any manual off; this is 90 s, armed
+    only by the latch's release leg, cancelled by the latch's arm branch, and
+    outranked by an active override. The 90 s is derived, not guessed - the
+    measured MT re-trips landed at +68.6 s and +76.1 s, so 60 s misses both,
+    while above 90 s the MT gains nothing (14 -> 14 -> 16 at 60 / 90 / 120 s) and
+    the CT's exposure to an ignored genuine re-entry keeps rising.
   triggers:
   - trigger: state
     entity_id: binary_sensor.mt_p2_occupancy
@@ -509,6 +574,33 @@
     value_template: '{{ not (states(''light.mt_led'') == ''on'' and states(''light.mt_down_1'')
       == ''on'' and states(''light.mt_down_2'') == ''on'' and states(''light.mt_down_3'')
       == ''on'') }}'
+  # RELIGHT SUPPRESSION (Keith 2026-08-12, REQ-HOUSE-025 R1b). A hand LED-off
+  # starts timer.mt_relight_suppress for 90 s and motion does not relight this
+  # room while it runs. Keith's own exit re-trips the P2 on the way out and this
+  # rule put the room back on, roughly one release in five.
+  #
+  # THIS IS A TOP-LEVEL AND, NEVER A NEW ARM OF THE LUX `or` ABOVE. As an `or`
+  # arm it would be a licence to light the room rather than a veto on it, which
+  # is the exact inverse of the requirement.
+  #
+  # ALL HOURS, NIGHT INCLUDED, and that is deliberate: Keith chose it explicitly
+  # on 2026-08-12, reversing his own 2026-08-02 "at night motion always relights"
+  # preference and REQ-HOUSE-023 decision 2 ("nothing anywhere in the house now
+  # suppresses a turn-ON"). There is NO time condition here on purpose - do not
+  # add one back because an older comment in this file says night is exempt.
+  #
+  # THE OVERRIDE OUTRANKS IT. If the long-visit hold is active the suppression is
+  # ignored outright: an armed occupant waving for light must always get it, and
+  # the latch's arm branch cancels the suppression anyway, so this term only
+  # matters in the race between the two.
+  #
+  # THE 90 s IS A CEILING ON THE COST TOO: a genuine re-entry inside 90 s of
+  # switching the lights off gets no light from motion, and Keith accepted that.
+  # The escape is the same one the room already has - press the LED.
+  - condition: template
+    value_template: >-
+      {{ not is_state('timer.mt_relight_suppress', 'active')
+         or is_state('timer.mt_shower_hold', 'active') }}
   actions:
   - if:
     - condition: template
@@ -1983,6 +2075,14 @@
   - choose:
     - conditions: [{condition: trigger, id: arm}]
       sequence:
+      # CANCEL THE RELIGHT SUPPRESSION FIRST (REQ-HOUSE-025 R1b, 2026-08-12).
+      # Keith's daytime arming gesture is press-OFF then press-ON, and the
+      # press-off starts this room's 90 s suppression. Without this cancel the
+      # arm would be fighting a suppression its own first press created, and the
+      # occupant's next movement would not relight the room for up to 90 s. The
+      # on-rules also treat an active override as outranking the suppression, so
+      # this is belt and braces - the cancel is what makes the state honest.
+      - {action: timer.cancel, continue_on_error: true, target: {entity_id: timer.mt_relight_suppress}}
       # ORDER IS LOAD-BEARING: timer.start BEFORE the turn_on. A /5 sweep tick
       # landing between them would find the room lit with no override active and
       # black out the room the human just lit.
@@ -2079,6 +2179,22 @@
       - action: light.turn_off
         continue_on_error: true
         target: {entity_id: [light.mt_down_1, light.mt_down_2, light.mt_down_3]}
+      # RELIGHT SUPPRESSION (REQ-HOUSE-025 R1b, Keith 2026-08-12). LAST, after
+      # the room is dark: Keith's own exit re-trips the P2 on his way out and the
+      # on-rule relights the room he just switched off, roughly one release in
+      # five. 90 s, ALL HOURS INCLUDING NIGHT - his explicit choice on
+      # 2026-08-12, which reverses his 2026-08-02 "motion always relights at
+      # night" preference and REQ-HOUSE-023 decision 2. Do NOT add a time
+      # condition. 90 s is derived: the measured MT re-trips landed at +68.6 s
+      # and +76.1 s so 60 s misses both, and above 90 s the MT gains nothing
+      # (14 -> 14 -> 16 at 60 / 90 / 120 s) while CT exposure rises. The timer is
+      # restore: false so a restart never resumes suppressing; the on-rule lets
+      # an ACTIVE override outrank it; and the arm branch cancels it, so the
+      # off-then-on arming gesture is unaffected.
+      - action: timer.start
+        continue_on_error: true
+        target: {entity_id: timer.mt_relight_suppress}
+        data: {duration: '00:01:30'}
   mode: queued
   max: 5
 - id: '1786320000002'
@@ -2413,6 +2529,14 @@
   - choose:
     - conditions: [{condition: trigger, id: arm}]
       sequence:
+      # CANCEL THE RELIGHT SUPPRESSION FIRST (REQ-HOUSE-025 R1b, 2026-08-12).
+      # Keith's daytime arming gesture is press-OFF then press-ON, and the
+      # press-off starts this room's 90 s suppression. Without this cancel the
+      # arm would be fighting a suppression its own first press created, and the
+      # occupant's next movement would not relight the room for up to 90 s. The
+      # on-rules also treat an active override as outranking the suppression, so
+      # this is belt and braces - the cancel is what makes the state honest.
+      - {action: timer.cancel, continue_on_error: true, target: {entity_id: timer.ct_relight_suppress}}
       # ORDER IS LOAD-BEARING: timer.start BEFORE the turn_on. A /5 sweep tick
       # landing between them would find the room lit with no override active and
       # black out the room the human just lit.
@@ -2509,6 +2633,22 @@
       - action: light.turn_off
         continue_on_error: true
         target: {entity_id: [light.ct_down_1, light.ct_down_2]}
+      # RELIGHT SUPPRESSION (REQ-HOUSE-025 R1b, Keith 2026-08-12). LAST, after
+      # the room is dark: Keith's own exit re-trips the P2 on his way out and the
+      # on-rule relights the room he just switched off, roughly one release in
+      # five. 90 s, ALL HOURS INCLUDING NIGHT - his explicit choice on
+      # 2026-08-12, which reverses his 2026-08-02 "motion always relights at
+      # night" preference and REQ-HOUSE-023 decision 2. Do NOT add a time
+      # condition. 90 s is derived: the measured MT re-trips landed at +68.6 s
+      # and +76.1 s so 60 s misses both, and above 90 s the MT gains nothing
+      # (14 -> 14 -> 16 at 60 / 90 / 120 s) while CT exposure rises. The timer is
+      # restore: false so a restart never resumes suppressing; the on-rule lets
+      # an ACTIVE override outrank it; and the arm branch cancels it, so the
+      # off-then-on arming gesture is unaffected.
+      - action: timer.start
+        continue_on_error: true
+        target: {entity_id: timer.ct_relight_suppress}
+        data: {duration: '00:01:30'}
   mode: queued
   max: 5
 - id: '1786406400001'
