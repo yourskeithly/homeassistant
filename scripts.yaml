@@ -165,11 +165,38 @@ leaving_home:
     home watching it while away is armed) and coming_home does not switch it
     back on.
 
+    The TV step is gated on the TV actually being ON (REQ-HOUSE-026, Keith
+    2026-08-12). samsungtv sends Samsung's KEY_POWER, which is a TOGGLE: fired
+    at an already-off set it WAKES it - proven 7 of 7 against the dlna_dmr twin
+    media_player.tv_65_oled (same physical set, only reachable when the SoC is
+    awake), worst case 58.9 min of TV running after a departure. The test must
+    stay a strict positive 'on': "!= 'off'" or "not in ['off']" would fire on
+    unavailable/unknown/standby and reintroduce the wake. It is an if/then, not
+    a script-level condition, so the zip close and the away arm still run when
+    the TV is already off. media_player.tv_65_oled is the read-only oracle for
+    that proof - never command it.
+
+    Since 2026-08-12 every fan goes off too (REQ-HOUSE-027, Keith), reversing
+    the original "kids may be sleeping under one" carve-out: Keith was shown
+    that rationale and the live cases (BR2 kids' fan at 60%, MBR fan on) and
+    accepted the risk, with no bedroom exemption. One single fan.turn_off call
+    for all seven, not seven calls - they are all Tuya CLOUD (the family whose
+    zip motors throw "sign invalid" 500s), so each extra round-trip is another
+    chance to stall the departure, and continue_on_error keeps a Tuya timeout
+    from aborting the script before lr_zip_close and the house_away arm. Their
+    LIGHT KITS are separate entities and now ride in the light sweep above
+    (light.master_bedroom_master_bedroom_fan had been on since 2026-08-09,
+    straight through a whole away window). Fans are NOT added to coming_home,
+    the away backstop, or any camera path - the house doctrine is deliberately
+    asymmetric, and fans stay off on return.
+
     Deliberately NOT touched: the *_power wall gangs (cutting them makes smart
-    devices unavailable), every unrenamed aqara_wall_switch_h1_pro_* gang (the
-    2026-07-26 rename walkaround is unfinished, so their loads are unknown --
-    add confirmed dumb-load gangs once it resumes), all fans (kids may be
-    sleeping under one), the BR2 kids' spots, guest mode (a multi-day state
+    devices unavailable) - which is why the Study fan is absent, its only
+    control being the light.study_fan_power mains gang, and restore_power turns
+    that gang back ON at every arrival anyway; every unrenamed
+    aqara_wall_switch_h1_pro_* gang (the 2026-07-26 rename walkaround is
+    unfinished, so their loads are unknown -- add confirmed dumb-load gangs
+    once it resumes), the BR2 kids' spots, guest mode (a multi-day state
     that outlives one departure), and camera/voice hardware.
   mode: single
   sequence:
@@ -217,10 +244,32 @@ leaving_home:
       - light.smart_dimmable_led_driver
       - light.smart_dimmable_led_driver_2
       - light.aqara_led_light_strip_driver_5
-  - action: media_player.turn_off
+      - light.living_room_living_room_fan
+      - light.living_room_living_balcony_fan
+      - light.bedroom_2_bedroom_2_fan
+      - light.bedroom_3_bedroom_3_fan
+      - light.master_bedroom_master_bedroom_fan
+      - light.master_bedroom_master_balcony_fan
+      - light.kitchen_yard_fan
+  - action: fan.turn_off
     continue_on_error: true
     target:
-      entity_id: media_player.tv
+      entity_id:
+      - fan.living_room_living_room_fan
+      - fan.living_room_living_balcony_fan
+      - fan.bedroom_2_bedroom_2_fan
+      - fan.bedroom_3_bedroom_3_fan
+      - fan.master_bedroom_master_bedroom_fan
+      - fan.master_bedroom_master_balcony_fan
+      - fan.kitchen_yard_fan
+  - if:
+    - condition: template
+      value_template: "{{ is_state('media_player.tv', 'on') }}"
+    then:
+    - action: media_player.turn_off
+      continue_on_error: true
+      target:
+        entity_id: media_player.tv
   - action: script.lr_zip_close
   - action: input_boolean.turn_on
     target:
